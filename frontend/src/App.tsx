@@ -5,6 +5,14 @@ import L from 'leaflet';
 type Tab = 'inicio' | 'escalas' | 'territorios' | 'relatorios';
 type ScheduleSubTab = 'meio_de_semana' | 'fim_de_semana' | 'servico';
 
+interface DrawnArea {
+  id: string;
+  label: string;
+  points?: [number, number][];
+  bounds?: [[number, number], [number, number]];
+  months?: number;
+}
+
 interface TimeSession {
   id: string;
   memberId?: string;
@@ -79,19 +87,10 @@ interface MemberProfile {
   monthlyReports?: MonthlyReportItem[];
 }
 
-interface TerritoryItem {
-  id: string;
-  nome: string;
-  quadras: number;
-  status: string;
-  responsavel: string;
-  lat: number;
-  lng: number;
-}
-
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:3000/api';
 const MES_ATUAL = '2026-11';
 const DIAS_NOVEMBRO = 30;
+const CENTRO_HORTO: [number, number] = [-9.9508, -67.8248];
 
 const SEMANAS_PADRAO_HOURGLASS: MidweekMeetingItem[] = [
   {
@@ -824,7 +823,20 @@ function formatWeekTwoLines(label: string): { top: string; bottom?: string } {
 
 function isElderOrDev(user: MemberProfile | null) {
   if (!user) return false;
-  return user.role === 'ANCIAO' || user.role === 'DESENVOLVEDOR' || user.role === 'ADMIN';
+  const cargo = user.role.toUpperCase();
+  return cargo === 'ANCIAO' || cargo === 'DESENVOLVEDOR' || cargo === 'ADMIN';
+}
+
+function canAccessTerritories(user: MemberProfile | null) {
+  if (!user) return false;
+  const cargo = user.role.toUpperCase();
+  return (
+    cargo === 'ANCIAO' ||
+    cargo === 'SERVO' ||
+    cargo === 'SERVO_MINISTERIAL' ||
+    cargo === 'DESENVOLVEDOR' ||
+    cargo === 'ADMIN'
+  );
 }
 
 function isPioneer(user: MemberProfile | null) {
@@ -867,14 +879,57 @@ function lerCronometroDoUtilizador(userId: string) {
   return { running: false, seconds: 0 };
 }
 
+function corPorMeses(meses: number): { hex: string; badgeBg: string } {
+  if (meses >= 3) return { hex: '#ef4444', badgeBg: '#b91c1c' };
+  if (meses === 2) return { hex: '#eab308', badgeBg: '#a16207' };
+  if (meses === 1) return { hex: '#22c55e', badgeBg: '#15803d' };
+  return { hex: '#64748b', badgeBg: '#475569' };
+}
+
+function getAreaCenter(area: DrawnArea): [number, number] | null {
+  if (area.points && area.points.length > 0) {
+    const somaLat = area.points.reduce((acc, p) => acc + p[0], 0);
+    const somaLng = area.points.reduce((acc, p) => acc + p[1], 0);
+    return [somaLat / area.points.length, somaLng / area.points.length];
+  }
+  if (area.bounds && area.bounds.length === 2) {
+    return [
+      (area.bounds[0][0] + area.bounds[1][0]) / 2,
+      (area.bounds[0][1] + area.bounds[1][1]) / 2,
+    ];
+  }
+  return null;
+}
+
+function deduplicarAreas(lista: DrawnArea[]): DrawnArea[] {
+  const vistosIds = new Set<string>();
+  const vistosNomes = new Set<string>();
+  return lista.filter((item) => {
+    if (vistosIds.has(item.id)) return false;
+    const chaveNome = item.label.trim().toLowerCase();
+    if (chaveNome && vistosNomes.has(chaveNome)) return false;
+    vistosIds.add(item.id);
+    if (chaveNome) vistosNomes.add(chaveNome);
+    return true;
+  });
+}
+
 function TerritoryMap({
-  territorios,
+  areasDesenhadas,
+  areasSelecionadasMouse,
+  activeAreaId,
+  modoDesenhoMouse,
+  draftPoints,
   focoCoords,
-  onSelectTerritory,
+  onAddCornerPoint,
 }: {
-  territorios: TerritoryItem[];
+  areasDesenhadas: DrawnArea[];
+  areasSelecionadasMouse: string[];
+  activeAreaId: string | null;
+  modoDesenhoMouse: boolean;
+  draftPoints: [number, number][];
   focoCoords: [number, number] | null;
-  onSelectTerritory: (id: string) => void;
+  onAddCornerPoint: (pt: [number, number]) => void;
 }) {
   const mapContainerRef = useRef<HTMLDivElement | null>(null);
   const mapInstanceRef = useRef<L.Map | null>(null);
@@ -884,8 +939,8 @@ function TerritoryMap({
     if (!mapContainerRef.current || mapInstanceRef.current) return;
 
     const map = L.map(mapContainerRef.current, {
-      center: [-9.9508, -67.8248],
-      zoom: 15,
+      center: CENTRO_HORTO,
+      zoom: 16,
       zoomControl: true,
     });
 
@@ -905,75 +960,106 @@ function TerritoryMap({
 
   useEffect(() => {
     const map = mapInstanceRef.current;
+    if (!map) return;
+
+    if (modoDesenhoMouse) {
+      map.getContainer().style.cursor = 'crosshair';
+    } else {
+      map.getContainer().style.cursor = '';
+    }
+
+    const handleMapClick = (e: L.LeafletMouseEvent) => {
+      if (!modoDesenhoMouse) return;
+      onAddCornerPoint([e.latlng.lat, e.latlng.lng]);
+    };
+
+    map.on('click', handleMapClick);
+    return () => {
+      map.off('click', handleMapClick);
+    };
+  }, [modoDesenhoMouse, onAddCornerPoint]);
+
+  useEffect(() => {
+    const map = mapInstanceRef.current;
     const layerGroup = layersRef.current;
     if (!map || !layerGroup) return;
 
     layerGroup.clearLayers();
 
-    territorios.forEach((t) => {
-      const isDisponivel = t.status === 'Disponível';
-      const cor = isDisponivel ? '#22c55e' : '#eab308';
+    areasDesenhadas.forEach((area) => {
+      const mesesArea = area.months ?? 1;
+      const selecionadaParaTrabalhar = areasSelecionadasMouse.includes(area.id);
+      const isFocada = activeAreaId === area.id;
+      const { hex: corTempo, badgeBg } = corPorMeses(mesesArea);
 
-      const deltaLat = 0.0014;
-      const deltaLng = 0.0018;
-      const bounds: L.LatLngTuple[] = [
-        [t.lat - deltaLat, t.lat ? t.lng - deltaLng : -67.825],
-        [t.lat + deltaLat, t.lng - deltaLng],
-        [t.lat + deltaLat, t.lng + deltaLng],
-        [t.lat - deltaLat, t.lng + deltaLng],
-      ];
+      const opts: L.PathOptions = {
+        color: isFocada ? '#38bdf8' : selecionadaParaTrabalhar ? '#ffffff' : corTempo,
+        weight: isFocada ? 4 : selecionadaParaTrabalhar || mesesArea >= 3 ? 3 : 2,
+        fillColor: corTempo,
+        fillOpacity: mesesArea > 0 ? 0.32 : 0.22,
+        interactive: false,
+      };
 
-      const polygon = L.polygon(bounds, {
-        color: cor,
-        weight: 2,
-        fillColor: cor,
-        fillOpacity: 0.28,
+      if (area.points && area.points.length >= 3) {
+        L.polygon(area.points, opts).addTo(layerGroup);
+      } else if (area.bounds) {
+        L.rectangle(area.bounds, opts).addTo(layerGroup);
+      }
+
+      const centro = getAreaCenter(area);
+      if (centro) {
+        const areaLabel = L.divIcon({
+          className: 'custom-drawn-label',
+          html: `<div style="
+            color: #ffffff;
+            background: ${isFocada ? '#0284c7' : badgeBg};
+            border: 1.5px solid #ffffff;
+            padding: 2px 7px;
+            border-radius: 9999px;
+            font-weight: 800;
+            font-size: 10px;
+            white-space: nowrap;
+            pointer-events: none;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.45);
+          ">${area.label}${mesesArea > 0 ? ` • ${mesesArea}m` : ''}${selecionadaParaTrabalhar ? ' ✓' : ''}</div>`,
+          iconSize: [92, 20],
+          iconAnchor: [46, 10],
+        });
+
+        L.marker(centro, { icon: areaLabel, interactive: false }).addTo(layerGroup);
+      }
+    });
+
+    if (draftPoints.length > 0) {
+      L.polyline(draftPoints, {
+        color: '#38bdf8',
+        weight: 2.5,
+        dashArray: '4 4',
+        interactive: false,
       }).addTo(layerGroup);
 
-      const badgeIcon = L.divIcon({
-        className: 'custom-territory-pin',
-        html: `<div style="
-          background: ${isDisponivel ? '#15803d' : '#a16207'};
-          color: #ffffff;
-          font-weight: 800;
-          font-size: 11px;
-          padding: 3px 7px;
-          border-radius: 9999px;
-          border: 2px solid #ffffff;
-          box-shadow: 0 2px 6px rgba(0,0,0,0.45);
-          white-space: nowrap;
-          text-align: center;
-        ">${t.id}</div>`,
-        iconSize: [44, 24],
-        iconAnchor: [22, 12],
+      draftPoints.forEach((pt, idx) => {
+        L.circleMarker(pt, {
+          radius: 5,
+          color: '#ffffff',
+          fillColor: idx === 0 ? '#22c55e' : '#0284c7',
+          fillOpacity: 1,
+          weight: 2,
+          interactive: false,
+        }).addTo(layerGroup);
       });
-
-      const marker = L.marker([t.lat, t.lng], { icon: badgeIcon }).addTo(layerGroup);
-
-      const popupContent = `
-        <div style="font-family: sans-serif; min-width: 170px;">
-          <strong style="font-size: 13px; color: #121A13;">${t.id} • ${t.nome}</strong>
-          <p style="margin: 4px 0; font-size: 11px; color: #374151;">
-            Status: <b>${t.status}</b><br/>
-            Responsável: <b>${t.responsavel}</b><br/>
-            Total: <b>${t.quadras} quadras</b>
-          </p>
-        </div>
-      `;
-
-      polygon.bindPopup(popupContent);
-      marker.bindPopup(popupContent);
-
-      polygon.on('click', () => onSelectTerritory(t.id));
-      marker.on('click', () => onSelectTerritory(t.id));
-    });
-  }, [territorios, onSelectTerritory]);
+    }
+  }, [areasDesenhadas, areasSelecionadasMouse, activeAreaId, draftPoints]);
 
   useEffect(() => {
     if (mapInstanceRef.current && focoCoords) {
-      mapInstanceRef.current.flyTo(focoCoords, 16, { duration: 0.8 });
+      mapInstanceRef.current.flyTo(focoCoords, 16, { duration: 0.7 });
     }
   }, [focoCoords]);
+
+  const dicaRodape = modoDesenhoMouse
+    ? `Toque nas 4 esquinas da quadra (${draftPoints.length}/4)`
+    : 'Use 🎨 Cor na lista p/ escolher cor';
 
   return (
     <div className="relative rounded-2xl overflow-hidden border border-[#2F4231] shadow-lg">
@@ -981,13 +1067,16 @@ function TerritoryMap({
       <div className="bg-[#152017] px-3 py-2 flex justify-between items-center text-[11px] border-t border-[#2F4231]">
         <div className="flex items-center gap-3">
           <span className="flex items-center gap-1">
-            <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 inline-block"></span> Disponível
+            <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 inline-block"></span> 1m Verde
           </span>
           <span className="flex items-center gap-1">
-            <span className="w-2.5 h-2.5 rounded-full bg-yellow-500 inline-block"></span> Em andamento
+            <span className="w-2.5 h-2.5 rounded-full bg-yellow-500 inline-block"></span> 2m Amarelo
+          </span>
+          <span className="flex items-center gap-1">
+            <span className="w-2.5 h-2.5 rounded-full bg-red-500 inline-block"></span> 3m Vermelho
           </span>
         </div>
-        <span className="text-[#8FA38B] font-semibold">Toque na quadra para detalhes</span>
+        <span className="text-[#8FA38B] font-semibold">{dicaRodape}</span>
       </div>
     </div>
   );
@@ -996,7 +1085,6 @@ function TerritoryMap({
 export default function App() {
   const [members, setMembers] = useState<MemberProfile[]>([]);
   const [currentUser, setCurrentUser] = useState<MemberProfile | null>(null);
-  const [territorios, setTerritorios] = useState<TerritoryItem[]>([]);
   const [escalas, setEscalas] = useState<AssignmentItem[]>([]);
   const [midweekMeetings, setMidweekMeetings] = useState<MidweekMeetingItem[]>([]);
   const [cleaningSchedules, setCleaningSchedules] = useState<CleaningScheduleItem[]>([]);
@@ -1011,8 +1099,28 @@ export default function App() {
   const [isOnline, setIsOnline] = useState(navigator.onLine);
   const [loadingDb, setLoadingDb] = useState(true);
 
-  const [focoMapa, setFocoMapa] = useState<[number, number] | null>(null);
-  const [territorioDestacado, setTerritorioDestacado] = useState<string | null>(null);
+  const [focoMapa, setFocoMapa] = useState<[number, number] | null>(CENTRO_HORTO);
+
+  const [modoDesenhoMouse, setModoDesenhoMouse] = useState(false);
+  const [draftPoints, setDraftPoints] = useState<[number, number][]>([]);
+  const [activeAreaId, setActiveAreaId] = useState<string | null>(null);
+  const [areasDesenhadas, setAreasDesenhadas] = useState<DrawnArea[]>(() => {
+    try {
+      const raw: DrawnArea[] = JSON.parse(localStorage.getItem('@horto:drawn_territory_areas') || '[]');
+      const limpa = deduplicarAreas(raw);
+      localStorage.setItem('@horto:drawn_territory_areas', JSON.stringify(limpa));
+      return limpa;
+    } catch {
+      return [];
+    }
+  });
+  const [areasSelecionadasMouse, setAreasSelecionadasMouse] = useState<string[]>(() => {
+    try {
+      return JSON.parse(localStorage.getItem('@horto:drawn_selected_ids') || '[]');
+    } catch {
+      return [];
+    }
+  });
 
   const [showNewMemberForm, setShowNewMemberForm] = useState(false);
   const [newName, setNewName] = useState('');
@@ -1130,6 +1238,140 @@ export default function App() {
     return JSON.parse(localStorage.getItem('@horto:offline_queue') || '[]');
   });
 
+  const centralizarMapaNoHorto = () => {
+    setFocoMapa([...CENTRO_HORTO]);
+  };
+
+  const alternarSelecaoAreaMouse = (areaId: string) => {
+    setAreasSelecionadasMouse((prev) => {
+      const existe = prev.includes(areaId);
+      const atualizada = existe ? prev.filter((id) => id !== areaId) : [...prev, areaId];
+      localStorage.setItem('@horto:drawn_selected_ids', JSON.stringify(atualizada));
+      return atualizada;
+    });
+  };
+
+  const definirMesesAreaDesenhada = useCallback((areaId: string, meses: number) => {
+    setAreasDesenhadas((prev) => {
+      const atualizada = prev.map((a) => {
+        if (a.id !== areaId) return a;
+        if (meses === 3 && (a.months || 0) < 3) {
+          alert(`🚨 AVISO: A quadra "${a.label}" chegou a 3 meses (vermelho)!`);
+        }
+        return { ...a, months: meses };
+      });
+      localStorage.setItem('@horto:drawn_territory_areas', JSON.stringify(atualizada));
+      return atualizada;
+    });
+  }, []);
+
+  const pedirCorQuadra = useCallback(
+    (areaId: string) => {
+      setActiveAreaId(areaId);
+      setAreasSelecionadasMouse((prev) => {
+        if (prev.includes(areaId)) return prev;
+        const atualizada = [...prev, areaId];
+        localStorage.setItem('@horto:drawn_selected_ids', JSON.stringify(atualizada));
+        return atualizada;
+      });
+
+      const alvo = areasDesenhadas.find((a) => a.id === areaId);
+      if (alvo) {
+        const centro = getAreaCenter(alvo);
+        if (centro) setFocoMapa(centro);
+      }
+
+      const resposta = window.prompt(
+        `Escolha a cor para "${alvo?.label || 'Quadra'}":\n- verde (1 mês)\n- amarelo (2 meses)\n- vermelho (3 meses)\n- livre (0 meses)`,
+        'verde'
+      );
+      if (resposta === null) return;
+
+      const limpa = resposta.trim().toLowerCase();
+      if (limpa === 'verde' || limpa === '1' || limpa === '1m') {
+        definirMesesAreaDesenhada(areaId, 1);
+      } else if (limpa === 'amarelo' || limpa === '2' || limpa === '2m') {
+        definirMesesAreaDesenhada(areaId, 2);
+      } else if (limpa === 'vermelho' || limpa === '3' || limpa === '3m') {
+        definirMesesAreaDesenhada(areaId, 3);
+      } else if (limpa === 'livre' || limpa === '0' || limpa === 'sem cor') {
+        definirMesesAreaDesenhada(areaId, 0);
+      } else {
+        alert('Use: verde, amarelo, vermelho ou livre.');
+      }
+    },
+    [areasDesenhadas, definirMesesAreaDesenhada]
+  );
+
+  const salvarQuadraPoligono = useCallback((pts: [number, number][]) => {
+    setAreasDesenhadas((prev) => {
+      const semDuplicatas = deduplicarAreas(prev);
+      const proximoNumero = semDuplicatas.length + 1;
+      const nomePadrao = `Quadra ${proximoNumero}`;
+      const labelDigitado = window.prompt('Nome ou número da quadra:', nomePadrao);
+      if (labelDigitado === null) return semDuplicatas;
+
+      const nomeFinal = labelDigitado.trim() || nomePadrao;
+      const novaArea: DrawnArea = {
+        id: crypto.randomUUID(),
+        label: nomeFinal,
+        points: pts,
+        months: 1,
+      };
+
+      const atualizada = deduplicarAreas([...semDuplicatas, novaArea]);
+      localStorage.setItem('@horto:drawn_territory_areas', JSON.stringify(atualizada));
+      setActiveAreaId(novaArea.id);
+      return atualizada;
+    });
+  }, []);
+
+  const adicionarEsquinaQuadra = useCallback(
+    (pt: [number, number]) => {
+      setDraftPoints((prev) => {
+        const proximos = [...prev, pt];
+        if (proximos.length === 4) {
+          setTimeout(() => {
+            salvarQuadraPoligono(proximos);
+            setDraftPoints([]);
+          }, 0);
+        }
+        return proximos;
+      });
+    },
+    [salvarQuadraPoligono]
+  );
+
+  const fecharQuadraManual = () => {
+    if (draftPoints.length < 3) {
+      alert('Marque pelo menos 3 esquinas da quadra.');
+      return;
+    }
+    const pts = draftPoints;
+    setDraftPoints([]);
+    salvarQuadraPoligono(pts);
+  };
+
+  const limparEsquinasRascunho = () => {
+    setDraftPoints([]);
+  };
+
+  const removerAreaDesenhada = (areaId: string) => {
+    setAreasDesenhadas((prev) => {
+      const atualizada = prev.filter((a) => a.id !== areaId);
+      localStorage.setItem('@horto:drawn_territory_areas', JSON.stringify(atualizada));
+      return atualizada;
+    });
+    setAreasSelecionadasMouse((prev) => {
+      const atualizada = prev.filter((id) => id !== areaId);
+      localStorage.setItem('@horto:drawn_selected_ids', JSON.stringify(atualizada));
+      return atualizada;
+    });
+    if (activeAreaId === areaId) {
+      setActiveAreaId(null);
+    }
+  };
+
   const aplicarUtilizador = useCallback((u: MemberProfile | null) => {
     setCurrentUser(u);
     setMemberToDeleteId(null);
@@ -1153,21 +1395,18 @@ export default function App() {
 
   const carregarDadosDoBanco = useCallback(async () => {
     try {
-      const [resMembers, resTerritories, resAssignments, resMidweek, resCleaning] = await Promise.all([
+      const [resMembers, resAssignments, resMidweek, resCleaning] = await Promise.all([
         fetch(`${API_URL}/members`),
-        fetch(`${API_URL}/territories`),
         fetch(`${API_URL}/assignments`),
         fetch(`${API_URL}/midweek-meetings`),
         fetch(`${API_URL}/cleaning-schedules`),
       ]);
 
-      if (resMembers.ok && resTerritories.ok && resAssignments.ok) {
+      if (resMembers.ok && resAssignments.ok) {
         const listaMembros: MemberProfile[] = await resMembers.json();
-        const listaTerritorios: TerritoryItem[] = await resTerritories.json();
         const listaEscalas: AssignmentItem[] = await resAssignments.json();
 
         setMembers(listaMembros);
-        setTerritorios(listaTerritorios);
         setEscalas(listaEscalas);
 
         if (resMidweek.ok) {
@@ -1218,6 +1457,10 @@ export default function App() {
       window.removeEventListener('offline', handleOffline);
     };
   }, [carregarDadosDoBanco]);
+
+  const podeVerTerritorios = canAccessTerritories(currentUser);
+  const abaEfetiva: Tab =
+    currentUser && !podeVerTerritorios && activeTab === 'territorios' ? 'inicio' : activeTab;
 
   const ehPioneiro = isPioneer(currentUser);
   const participouPregacao = currentUser
@@ -1405,25 +1648,6 @@ export default function App() {
     }
 
     alert(`⚡ Modo Offline: Sessão guardada no aparelho de ${currentUser.name}!`);
-  };
-
-  const atualizarTerritorioNoBanco = async (territorioId: string, novoStatus: string, novoResponsavel: string) => {
-    if (!currentUser) return;
-    try {
-      const res = await fetch(`${API_URL}/territories/${territorioId}/assign`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          responsavel: novoResponsavel,
-          status: novoStatus,
-        }),
-      });
-      if (res.ok) {
-        await carregarDadosDoBanco();
-      }
-    } catch {
-      alert('Sem ligação ao servidor de momento.');
-    }
   };
 
   const confirmarEscalaNoBanco = async (escalaId: string) => {
@@ -1840,21 +2064,6 @@ export default function App() {
     }
   };
 
-  const localizarMeuGps = () => {
-    if (!navigator.geolocation) {
-      alert('GPS não suportado neste navegador.');
-      return;
-    }
-    navigator.geolocation.getCurrentPosition(
-      (pos) => {
-        setFocoMapa([pos.coords.latitude, pos.coords.longitude]);
-      },
-      () => {
-        setFocoMapa([-9.9482, -67.8285]);
-      }
-    );
-  };
-
   const cadastrarNovoMembro = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newName.trim() || !newPhone.trim()) return;
@@ -1977,6 +2186,7 @@ export default function App() {
                   <option value="PUBLICADOR">Publicador</option>
                   <option value="PIONEIRO_AUXILIAR">Pioneiro Auxiliar (30h)</option>
                   <option value="PIONEIRO_REGULAR">Pioneiro Regular (50h)</option>
+                  <option value="SERVO">Servo Ministerial</option>
                   <option value="ANCIAO">Ancião</option>
                   <option value="DESENVOLVEDOR">Desenvolvedor</option>
                 </select>
@@ -2150,6 +2360,8 @@ export default function App() {
     }, 220);
   };
 
+  const quadraAtiva = areasDesenhadas.find((a) => a.id === activeAreaId) || null;
+
   return (
     <div className={darkMode ? 'bg-[#121A13] text-[#EAECE9] min-h-screen' : 'bg-[#2C3A2B] text-white min-h-screen'}>
       <div className="max-w-md mx-auto p-5 flex flex-col justify-between min-h-screen font-sans">
@@ -2196,7 +2408,7 @@ export default function App() {
             </div>
           </div>
 
-          {activeTab === 'inicio' && (
+          {abaEfetiva === 'inicio' && (
             <div className="space-y-3.5">
               <div className="flex items-center justify-between py-2 px-1">
                 <div>
@@ -2507,7 +2719,7 @@ export default function App() {
             </div>
           )}
 
-          {activeTab === 'escalas' && (
+          {abaEfetiva === 'escalas' && (
             <div className="relative space-y-4">
               <div className="flex items-center justify-between gap-2">
                 <button
@@ -3175,96 +3387,240 @@ export default function App() {
             </div>
           )}
 
-          {activeTab === 'territorios' && (
+          {abaEfetiva === 'territorios' && podeVerTerritorios && (
             <div className="space-y-3">
-              <div className="flex justify-between items-center">
+              <div className="flex justify-between items-center gap-2">
                 <h2 className="text-xs uppercase tracking-widest text-[#8FA38B] font-bold">
-                  Mapa de Territórios • Horto ({territorios.length})
+                  Mapa de Territórios • Horto ({areasDesenhadas.length})
                 </h2>
-                <button
-                  onClick={localizarMeuGps}
-                  className="text-[11px] bg-[#253526] hover:bg-[#314733] border border-[#4A634C] text-white px-2.5 py-1 rounded-lg font-semibold cursor-pointer"
-                >
-                  📍 Centralizar no Horto
-                </button>
-              </div>
-
-              <TerritoryMap
-                territorios={territorios}
-                focoCoords={focoMapa}
-                onSelectTerritory={(id) => setTerritorioDestacado(id)}
-              />
-
-              {territorios.map((t) => {
-                const isDisponivel = t.status === 'Disponível';
-                const isDestacado = territorioDestacado === t.id;
-                return (
-                  <div
-                    key={t.id}
-                    className={`rounded-2xl p-4 border transition ${cardStyle} ${
-                      isDestacado ? 'ring-2 ring-emerald-400' : ''
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setModoDesenhoMouse(!modoDesenhoMouse);
+                      setDraftPoints([]);
+                    }}
+                    className={`text-[11px] px-2.5 py-1 rounded-lg font-bold border cursor-pointer ${
+                      modoDesenhoMouse
+                        ? 'bg-sky-700 hover:bg-sky-600 text-white border-sky-300'
+                        : 'bg-[#253526] hover:bg-[#314733] text-white border-[#4A634C]'
                     }`}
                   >
-                    <div className="flex justify-between items-center">
-                      <span
-                        className={`text-xs font-bold px-2 py-0.5 rounded text-white ${
-                          isDisponivel ? 'bg-emerald-700' : 'bg-yellow-700'
-                        }`}
-                      >
-                        {t.id}
-                      </span>
-                      <span
-                        className={`text-[11px] font-bold px-2 py-0.5 rounded-full ${
-                          isDisponivel
-                            ? 'bg-emerald-950 text-emerald-300 border border-emerald-700'
-                            : 'bg-yellow-950 text-yellow-300 border border-yellow-700'
-                        }`}
-                      >
-                        {t.status}
-                      </span>
-                    </div>
+                    {modoDesenhoMouse ? '✋ Mover Mapa' : '🖱️ Marcar Quadra'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={centralizarMapaNoHorto}
+                    className="text-[11px] bg-[#253526] hover:bg-[#314733] border border-[#4A634C] text-white px-2.5 py-1 rounded-lg font-semibold cursor-pointer"
+                  >
+                    🎯 Centralizar
+                  </button>
+                </div>
+              </div>
 
-                    <h3 className="font-bold text-sm mt-1.5">{t.nome}</h3>
-                    <p className="text-xs opacity-75">
-                      Responsável atual: <strong>{t.responsavel}</strong> • {t.quadras} quadras
-                    </p>
-
-                    <div className="flex gap-2 mt-3">
+              {modoDesenhoMouse && (
+                <div className={`rounded-xl p-2.5 border flex items-center justify-between gap-2 text-[11px] ${cardStyle}`}>
+                  <span className="text-[#A5B8A3]">
+                    Esquinas marcadas: <strong className="text-white">{draftPoints.length} / 4</strong>
+                  </span>
+                  <div className="flex gap-1.5">
+                    {draftPoints.length > 0 && (
                       <button
-                        onClick={() => {
-                          setTerritorioDestacado(t.id);
-                          setFocoMapa([t.lat, t.lng]);
-                        }}
-                        className="flex-1 py-2 rounded-lg text-xs font-bold bg-[#253526] hover:bg-[#2F4432] border border-[#4A634C] text-white cursor-pointer"
+                        type="button"
+                        onClick={limparEsquinasRascunho}
+                        className="px-2 py-1 rounded bg-[#253526] text-[#EAECE9] font-semibold cursor-pointer"
                       >
-                        🔍 Focar no Mapa
+                        Limpar
                       </button>
-
-                      {isDisponivel ? (
-                        <button
-                          onClick={() => atualizarTerritorioNoBanco(t.id, 'Em andamento', currentUser.name)}
-                          className="flex-1 py-2 rounded-lg text-xs font-bold bg-[#466044] hover:bg-[#537150] text-white cursor-pointer"
-                        >
-                          ✋ Assumir ({currentUser.name})
-                        </button>
-                      ) : (
-                        (t.responsavel === currentUser.name || isElderOrDev(currentUser)) && (
-                          <button
-                            onClick={() => atualizarTerritorioNoBanco(t.id, 'Disponível', 'Livre')}
-                            className="flex-1 py-2 rounded-lg text-xs font-bold bg-emerald-800 hover:bg-emerald-700 text-white cursor-pointer"
-                          >
-                            ✓ Concluir / Devolver
-                          </button>
-                        )
-                      )}
-                    </div>
+                    )}
+                    {draftPoints.length >= 3 && (
+                      <button
+                        type="button"
+                        onClick={fecharQuadraManual}
+                        className="px-2.5 py-1 rounded bg-emerald-700 hover:bg-emerald-600 text-white font-bold cursor-pointer"
+                      >
+                        ✓ Fechar Quadra
+                      </button>
+                    )}
                   </div>
-                );
-              })}
+                </div>
+              )}
+
+              <TerritoryMap
+                areasDesenhadas={areasDesenhadas}
+                areasSelecionadasMouse={areasSelecionadasMouse}
+                activeAreaId={activeAreaId}
+                modoDesenhoMouse={modoDesenhoMouse}
+                draftPoints={draftPoints}
+                focoCoords={focoMapa}
+                onAddCornerPoint={adicionarEsquinaQuadra}
+              />
+
+              {quadraAtiva && (
+                <div className={`rounded-2xl p-3.5 border border-sky-400/80 space-y-2.5 ${cardStyle}`}>
+                  <div className="flex justify-between items-center text-xs">
+                    <span className="font-extrabold text-sky-300">
+                      🎯 Selecionada: {quadraAtiva.label}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setActiveAreaId(null)}
+                      className="text-[11px] px-2 py-0.5 rounded bg-[#253526] text-[#A5B8A3] cursor-pointer"
+                    >
+                      ✕ Fechar
+                    </button>
+                  </div>
+
+                  <div className="grid grid-cols-4 gap-1.5 text-[11px]">
+                    <button
+                      type="button"
+                      onClick={() => definirMesesAreaDesenhada(quadraAtiva.id, 1)}
+                      className={`py-1.5 rounded-lg font-bold border cursor-pointer ${
+                        (quadraAtiva.months ?? 1) === 1
+                          ? 'bg-emerald-700 text-white border-emerald-300'
+                          : 'bg-[#121A13]/60 text-emerald-300 border-emerald-800/70'
+                      }`}
+                    >
+                      🟢 1m
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => definirMesesAreaDesenhada(quadraAtiva.id, 2)}
+                      className={`py-1.5 rounded-lg font-bold border cursor-pointer ${
+                        (quadraAtiva.months ?? 1) === 2
+                          ? 'bg-yellow-600 text-white border-yellow-200'
+                          : 'bg-[#121A13]/60 text-yellow-300 border-yellow-800/70'
+                      }`}
+                    >
+                      🟡 2m
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => definirMesesAreaDesenhada(quadraAtiva.id, 3)}
+                      className={`py-1.5 rounded-lg font-bold border cursor-pointer ${
+                        (quadraAtiva.months ?? 1) >= 3
+                          ? 'bg-red-700 text-white border-red-300'
+                          : 'bg-[#121A13]/60 text-red-300 border-red-800/70'
+                      }`}
+                    >
+                      🔴 3m
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => definirMesesAreaDesenhada(quadraAtiva.id, 0)}
+                      className={`py-1.5 rounded-lg font-bold border cursor-pointer ${
+                        (quadraAtiva.months ?? 1) === 0
+                          ? 'bg-slate-600 text-white border-slate-300'
+                          : 'bg-[#121A13]/60 text-slate-300 border-slate-700'
+                      }`}
+                    >
+                      ⚪ Livre
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {areasDesenhadas.length > 0 ? (
+                <div className={`rounded-2xl p-3.5 border space-y-2.5 ${cardStyle}`}>
+                  <div className="flex justify-between items-center text-xs">
+                    <span className="font-bold">
+                      Quadras ({areasSelecionadasMouse.length} selecionadas p/ trabalhar)
+                    </span>
+                    <span className="text-[10px] text-[#8FA38B]">Use 🎨 Cor</span>
+                  </div>
+                  <div className="space-y-2">
+                    {areasDesenhadas.map((area) => {
+                      const mesesArea = area.months ?? 1;
+                      const isVermelho = mesesArea >= 3;
+                      const isAmarelo = mesesArea === 2;
+                      const isVerde = mesesArea === 1;
+                      const escolhida = areasSelecionadasMouse.includes(area.id);
+                      const isAtiva = activeAreaId === area.id;
+
+                      const bordaClasse = isAtiva
+                        ? 'border-sky-400 bg-sky-950/30 ring-1 ring-sky-400'
+                        : isVermelho
+                        ? 'border-red-500 bg-red-950/35'
+                        : isAmarelo
+                        ? 'border-yellow-500/80 bg-yellow-950/20'
+                        : isVerde
+                        ? 'border-emerald-500/80 bg-emerald-950/20'
+                        : 'border-[#2F4231] bg-[#121A13]/45';
+
+                      const badgeClasse = isVermelho
+                        ? 'bg-red-950 text-red-200 border border-red-600'
+                        : isAmarelo
+                        ? 'bg-yellow-950 text-yellow-200 border border-yellow-600'
+                        : isVerde
+                        ? 'bg-emerald-950 text-emerald-200 border border-emerald-600'
+                        : 'bg-slate-800 text-slate-200 border border-slate-600';
+
+                      return (
+                        <div
+                          key={area.id}
+                          className={`p-2.5 rounded-xl border space-y-2 text-xs transition ${bordaClasse}`}
+                        >
+                          <div className="flex items-center justify-between gap-1.5">
+                            <span className="flex-1 text-left font-bold text-white truncate">
+                              {escolhida ? '✓ ' : ''}
+                              {area.label} •{' '}
+                              <span className="opacity-85">
+                                {mesesArea > 0 ? `${mesesArea} ${mesesArea === 1 ? 'mês' : 'meses'}` : 'Livre'}
+                              </span>
+                            </span>
+
+                            <button
+                              type="button"
+                              onClick={() => alternarSelecaoAreaMouse(area.id)}
+                              className={`px-2 py-0.5 rounded text-[10px] font-bold border cursor-pointer shrink-0 ${
+                                escolhida
+                                  ? 'bg-sky-700 text-white border-sky-300'
+                                  : 'bg-[#253526] text-[#A5B8A3] border-[#3A523D]'
+                              }`}
+                            >
+                              {escolhida ? '✓ Selecionada' : 'Selecionar'}
+                            </button>
+
+                            <button
+                              type="button"
+                              onClick={() => pedirCorQuadra(area.id)}
+                              className="px-2 py-0.5 rounded text-[10px] font-bold bg-[#2E3E30] hover:bg-[#3A523D] text-emerald-200 border border-[#4A634C] cursor-pointer shrink-0"
+                            >
+                              🎨 Cor
+                            </button>
+
+                            <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full shrink-0 ${badgeClasse}`}>
+                              {isVermelho ? '🔴 3m' : isAmarelo ? '🟡 2m' : isVerde ? '🟢 1m' : '⚪ Livre'}
+                            </span>
+
+                            <button
+                              type="button"
+                              onClick={() => removerAreaDesenhada(area.id)}
+                              className="px-2 py-0.5 rounded bg-red-950/90 hover:bg-red-900 text-red-200 border border-red-800/70 text-[10px] font-bold cursor-pointer shrink-0"
+                            >
+                              🗑️
+                            </button>
+                          </div>
+
+                          {isVermelho && (
+                            <div className="p-2 rounded-lg bg-red-950/90 border border-red-500 text-red-100 text-[11px] font-bold">
+                              🚨 Aviso: Esta quadra chegou a 3 meses (vermelho)!
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              ) : (
+                <div className={`rounded-2xl p-4 border text-xs opacity-80 text-center ${cardStyle}`}>
+                  Nenhuma quadra marcada ainda. Clique em <strong>🖱️ Marcar Quadra</strong> acima e toque nas 4 esquinas da quadra no mapa.
+                </div>
+              )}
             </div>
           )}
 
-          {activeTab === 'relatorios' && (
+          {abaEfetiva === 'relatorios' && (
             <div>
               <div className="flex justify-between items-center mb-3">
                 <h2 className="text-xs uppercase tracking-widest text-[#8FA38B] font-bold">
@@ -3539,10 +3895,12 @@ export default function App() {
         </div>
 
         <nav className="mt-6 bg-[#1A261C] border border-[#2F4231] rounded-2xl p-2.5 flex justify-around text-xs text-[#A5B8A3]">
-          <button onClick={() => setActiveTab('inicio')} className={`flex flex-col items-center px-3 py-1 rounded-xl cursor-pointer ${activeTab === 'inicio' ? 'text-white font-bold bg-[#28382A]' : ''}`}>🏠<span>Início</span></button>
-          <button onClick={() => setActiveTab('escalas')} className={`flex flex-col items-center px-3 py-1 rounded-xl cursor-pointer ${activeTab === 'escalas' ? 'text-white font-bold bg-[#28382A]' : ''}`}>📅<span>Programação</span></button>
-          <button onClick={() => setActiveTab('territorios')} className={`flex flex-col items-center px-3 py-1 rounded-xl cursor-pointer ${activeTab === 'territorios' ? 'text-white font-bold bg-[#28382A]' : ''}`}>🗺️<span>Territórios</span></button>
-          <button onClick={() => setActiveTab('relatorios')} className={`flex flex-col items-center px-3 py-1 rounded-xl cursor-pointer ${activeTab === 'relatorios' ? 'text-white font-bold bg-[#28382A]' : ''}`}>📊<span>Relatórios</span></button>
+          <button onClick={() => setActiveTab('inicio')} className={`flex flex-col items-center px-3 py-1 rounded-xl cursor-pointer ${abaEfetiva === 'inicio' ? 'text-white font-bold bg-[#28382A]' : ''}`}>🏠<span>Início</span></button>
+          <button onClick={() => setActiveTab('escalas')} className={`flex flex-col items-center px-3 py-1 rounded-xl cursor-pointer ${abaEfetiva === 'escalas' ? 'text-white font-bold bg-[#28382A]' : ''}`}>📅<span>Programação</span></button>
+          {podeVerTerritorios && (
+            <button onClick={() => setActiveTab('territorios')} className={`flex flex-col items-center px-3 py-1 rounded-xl cursor-pointer ${abaEfetiva === 'territorios' ? 'text-white font-bold bg-[#28382A]' : ''}`}>🗺️<span>Territórios</span></button>
+          )}
+          <button onClick={() => setActiveTab('relatorios')} className={`flex flex-col items-center px-3 py-1 rounded-xl cursor-pointer ${abaEfetiva === 'relatorios' ? 'text-white font-bold bg-[#28382A]' : ''}`}>📊<span>Relatórios</span></button>
         </nav>
       </div>
     </div>
