@@ -13,6 +13,16 @@ interface DrawnArea {
   months?: number;
 }
 
+interface FieldNoteItem {
+  id: string;
+  type: 'revisita' | 'estudante';
+  personName: string;
+  place: string;
+  topicDiscussed: string;
+  stoppedAt: string;
+  updatedAt: string;
+}
+
 interface TimeSession {
   id: string;
   memberId?: string;
@@ -1229,6 +1239,21 @@ export default function App() {
 
   const [observacoesRelatorio, setObservacoesRelatorio] = useState('');
 
+  const [notesByMember, setNotesByMember] = useState<Record<string, FieldNoteItem[]>>(() => {
+    try {
+      return JSON.parse(localStorage.getItem('@horto:field_notes_by_member') || '{}');
+    } catch {
+      return {};
+    }
+  });
+  const [showNoteForm, setShowNoteForm] = useState(false);
+  const [editingNoteId, setEditingNoteId] = useState<string | null>(null);
+  const [noteType, setNoteType] = useState<'revisita' | 'estudante'>('revisita');
+  const [notePersonName, setNotePersonName] = useState('');
+  const [notePlace, setNotePlace] = useState('');
+  const [noteTopicDiscussed, setNoteTopicDiscussed] = useState('');
+  const [noteStoppedAt, setNoteStoppedAt] = useState('');
+
   const [isRunning, setIsRunning] = useState(false);
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
   const [revisitas, setRevisitas] = useState(2);
@@ -1240,6 +1265,94 @@ export default function App() {
 
   const centralizarMapaNoHorto = () => {
     setFocoMapa([...CENTRO_HORTO]);
+  };
+
+  const abrirNovaAnotacao = () => {
+    setEditingNoteId(null);
+    setNoteType('revisita');
+    setNotePersonName('');
+    setNotePlace('');
+    setNoteTopicDiscussed('');
+    setNoteStoppedAt('');
+    setShowNoteForm(true);
+  };
+
+  const abrirEdicaoAnotacao = (item: FieldNoteItem) => {
+    setEditingNoteId(item.id);
+    setNoteType(item.type);
+    setNotePersonName(item.personName);
+    setNotePlace(item.place);
+    setNoteTopicDiscussed(item.topicDiscussed);
+    setNoteStoppedAt(item.stoppedAt);
+    setShowNoteForm(true);
+  };
+
+  const salvarAnotacaoCampo = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!currentUser || !notePersonName.trim() || !notePlace.trim()) return;
+
+    const dataAtual = new Date().toLocaleDateString('pt-BR', {
+      day: '2-digit',
+      month: '2-digit',
+    });
+
+    setNotesByMember((prev) => {
+      const listaAtual = prev[currentUser.id] || [];
+      let listaAtualizada: FieldNoteItem[];
+
+      if (editingNoteId) {
+        listaAtualizada = listaAtual.map((n) =>
+          n.id === editingNoteId
+            ? {
+                ...n,
+                type: noteType,
+                personName: notePersonName.trim(),
+                place: notePlace.trim(),
+                topicDiscussed: noteTopicDiscussed.trim(),
+                stoppedAt: noteStoppedAt.trim(),
+                updatedAt: dataAtual,
+              }
+            : n
+        );
+      } else {
+        const novaNota: FieldNoteItem = {
+          id: crypto.randomUUID(),
+          type: noteType,
+          personName: notePersonName.trim(),
+          place: notePlace.trim(),
+          topicDiscussed: noteTopicDiscussed.trim(),
+          stoppedAt: noteStoppedAt.trim(),
+          updatedAt: dataAtual,
+        };
+        listaAtualizada = [novaNota, ...listaAtual];
+      }
+
+      const proximoMapa = { ...prev, [currentUser.id]: listaAtualizada };
+      localStorage.setItem('@horto:field_notes_by_member', JSON.stringify(proximoMapa));
+      return proximoMapa;
+    });
+
+    setShowNoteForm(false);
+    setEditingNoteId(null);
+    setNotePersonName('');
+    setNotePlace('');
+    setNoteTopicDiscussed('');
+    setNoteStoppedAt('');
+  };
+
+  const removerAnotacaoCampo = (noteId: string) => {
+    if (!currentUser) return;
+    setNotesByMember((prev) => {
+      const listaAtual = prev[currentUser.id] || [];
+      const listaAtualizada = listaAtual.filter((n) => n.id !== noteId);
+      const proximoMapa = { ...prev, [currentUser.id]: listaAtualizada };
+      localStorage.setItem('@horto:field_notes_by_member', JSON.stringify(proximoMapa));
+      return proximoMapa;
+    });
+    if (editingNoteId === noteId) {
+      setShowNoteForm(false);
+      setEditingNoteId(null);
+    }
   };
 
   const alternarSelecaoAreaMouse = (areaId: string) => {
@@ -1377,6 +1490,8 @@ export default function App() {
     setMemberToDeleteId(null);
     setDeletePassword('');
     setHorasDiaInput('');
+    setShowNoteForm(false);
+    setEditingNoteId(null);
     if (u) {
       localStorage.setItem('@horto:current_user_id', u.id);
       if (!canMemberUseTimer(u)) {
@@ -2225,6 +2340,7 @@ export default function App() {
   const logsDoBanco = currentUser.timeLogs || [];
   const segundosNoBanco = logsDoBanco.reduce((acc, item) => acc + item.durationSec, 0);
   const overridesDoMembro = horasAjustadasPorMembro[currentUser.id] || {};
+  const anotacoesDoMembro = notesByMember[currentUser.id] || [];
 
   const resumoPorDia: Record<number, { horas: number; revisitas: number; estudos: number; sessoes: number }> = {};
   for (let d = 1; d <= DIAS_NOVEMBRO; d++) {
@@ -2715,6 +2831,185 @@ export default function App() {
                     </button>
                   </div>
                 </div>
+              </div>
+
+              <div className={`rounded-2xl p-4 border space-y-3 ${cardStyle}`}>
+                <div className="flex justify-between items-center gap-2">
+                  <div>
+                    <span className="text-[10px] uppercase tracking-widest text-[#8FA38B] font-extrabold block">
+                      Caderno de Campo
+                    </span>
+                    <strong className="text-xs">
+                      Estudantes e Revisitas ({anotacoesDoMembro.length})
+                    </strong>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (showNoteForm) {
+                        setShowNoteForm(false);
+                        setEditingNoteId(null);
+                      } else {
+                        abrirNovaAnotacao();
+                      }
+                    }}
+                    className="text-[11px] bg-[#466044] hover:bg-[#537150] text-white px-2.5 py-1.5 rounded-xl font-bold cursor-pointer"
+                  >
+                    {showNoteForm ? '✕ Fechar' : '+ Anotar'}
+                  </button>
+                </div>
+
+                {showNoteForm && (
+                  <form
+                    onSubmit={salvarAnotacaoCampo}
+                    className="p-3 rounded-xl bg-[#121A13]/60 border border-[#2F4231] space-y-2.5 text-xs"
+                  >
+                    <div className="grid grid-cols-2 gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => setNoteType('revisita')}
+                        className={`py-1.5 rounded-lg font-bold border cursor-pointer ${
+                          noteType === 'revisita'
+                            ? 'bg-sky-700 text-white border-sky-300'
+                            : 'bg-[#121A13] text-[#A5B8A3] border-[#3A523D]'
+                        }`}
+                      >
+                        🔄 Revisita
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setNoteType('estudante')}
+                        className={`py-1.5 rounded-lg font-bold border cursor-pointer ${
+                          noteType === 'estudante'
+                            ? 'bg-emerald-700 text-white border-emerald-300'
+                            : 'bg-[#121A13] text-[#A5B8A3] border-[#3A523D]'
+                        }`}
+                      >
+                        📖 Estudante
+                      </button>
+                    </div>
+
+                    <div>
+                      <label className="block mb-1 text-[#A5B8A3]">Nome da pessoa:</label>
+                      <input
+                        type="text"
+                        required
+                        placeholder="Ex: Sr. João / Dona Maria"
+                        value={notePersonName}
+                        onChange={(e) => setNotePersonName(e.target.value)}
+                        className="w-full p-2 rounded-lg bg-[#121A13] border border-[#3A523D] text-white"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block mb-1 text-[#A5B8A3]">Lugar / Endereço:</label>
+                      <input
+                        type="text"
+                        required
+                        placeholder="Ex: Rua Carnaúba, nº 120, casa verde"
+                        value={notePlace}
+                        onChange={(e) => setNotePlace(e.target.value)}
+                        className="w-full p-2 rounded-lg bg-[#121A13] border border-[#3A523D] text-white"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block mb-1 text-[#A5B8A3]">Onde parou:</label>
+                      <input
+                        type="text"
+                        placeholder="Ex: Brochura Seja Feliz, Lição 04, § 3"
+                        value={noteStoppedAt}
+                        onChange={(e) => setNoteStoppedAt(e.target.value)}
+                        className="w-full p-2 rounded-lg bg-[#121A13] border border-[#3A523D] text-white"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block mb-1 text-[#A5B8A3]">Descrição do que foi falado:</label>
+                      <textarea
+                        rows={2}
+                        placeholder="Ex: Lemos Salmo 37:29 sobre o futuro da Terra; combinar retorno sábado às 9h."
+                        value={noteTopicDiscussed}
+                        onChange={(e) => setNoteTopicDiscussed(e.target.value)}
+                        className="w-full p-2 rounded-lg bg-[#121A13] border border-[#3A523D] text-white resize-none"
+                      />
+                    </div>
+
+                    <button
+                      type="submit"
+                      className="w-full py-2 rounded-lg font-bold bg-emerald-700 hover:bg-emerald-600 text-white cursor-pointer"
+                    >
+                      {editingNoteId ? '💾 Atualizar Anotação' : '💾 Salvar Anotação'}
+                    </button>
+                  </form>
+                )}
+
+                {anotacoesDoMembro.length > 0 ? (
+                  <div className="space-y-2">
+                    {anotacoesDoMembro.map((item) => {
+                      const ehEstudante = item.type === 'estudante';
+                      return (
+                        <div
+                          key={item.id}
+                          className="p-3 rounded-xl bg-[#121A13]/45 border border-[#2F4231] space-y-1.5 text-xs"
+                        >
+                          <div className="flex justify-between items-start gap-2">
+                            <div>
+                              <div className="flex items-center gap-1.5 flex-wrap">
+                                <span
+                                  className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${
+                                    ehEstudante
+                                      ? 'bg-emerald-950 text-emerald-300 border-emerald-700'
+                                      : 'bg-sky-950 text-sky-300 border-sky-700'
+                                  }`}
+                                >
+                                  {ehEstudante ? '📖 Estudante' : '🔄 Revisita'}
+                                </span>
+                                <strong className="text-sm text-white">{item.personName}</strong>
+                              </div>
+                              <p className="text-[11px] text-[#A5B8A3] mt-0.5">
+                                📍 {item.place} • <span className="opacity-75">{item.updatedAt}</span>
+                              </p>
+                            </div>
+
+                            <div className="flex items-center gap-1 shrink-0">
+                              <button
+                                type="button"
+                                onClick={() => abrirEdicaoAnotacao(item)}
+                                className="px-2 py-0.5 rounded bg-[#253526] hover:bg-[#314733] text-white border border-[#4A634C] text-[10px] font-bold cursor-pointer"
+                              >
+                                ✏️
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => removerAnotacaoCampo(item.id)}
+                                className="px-2 py-0.5 rounded bg-red-950/90 hover:bg-red-900 text-red-200 border border-red-800/70 text-[10px] font-bold cursor-pointer"
+                              >
+                                🗑️
+                              </button>
+                            </div>
+                          </div>
+
+                          {item.stoppedAt && (
+                            <div className="px-2.5 py-1 rounded-lg bg-[#1A261C] border border-[#2F4231] text-[11px] text-amber-200">
+                              🔖 <strong>Onde parou:</strong> {item.stoppedAt}
+                            </div>
+                          )}
+
+                          {item.topicDiscussed && (
+                            <p className="text-[11px] text-[#EAECE9]/90 leading-relaxed">
+                              💬 {item.topicDiscussed}
+                            </p>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                ) : (
+                  <p className="text-[11px] opacity-75 text-center py-2">
+                    Nenhuma anotação ainda. Toque em <strong>+ Anotar</strong> para registrar o lugar, onde parou e o que foi falado.
+                  </p>
+                )}
               </div>
             </div>
           )}
