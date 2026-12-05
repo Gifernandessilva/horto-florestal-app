@@ -7,86 +7,71 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
-model Congregation {
-  id         String      @id @default(uuid())
-  name       String
-  city       String
-  inviteCode String      @unique
-  members    Member[]
-  territory  Territory[]
-  createdAt  DateTime    @default(now())
+model Member {
+  id             String         @id @default(uuid())
+  name           String
+  phone          String
+  pin            String         @default("1234")
+  role           String         @default("PUBLICADOR")
+  monthlyGoal    Int            @default(0)
+  yearlyGoal     Int            @default(0)
+  canUseTimer    Boolean        @default(false)
+  canViewAllHours Boolean       @default(false)
+  canAssignParts Boolean        @default(false)
+  serviceGroup   String         @default("Grupo 1 - Horto")
+  timeLogs       TimeLog[]
+  monthlyReports MonthlyReport[]
+  assignments    Assignment[]
+  fieldNotes     FieldNote[]
+  createdAt      DateTime       @default(now())
 }
 
-model Member {
-  id              String          @id @default(uuid())
-  name            String
-  phone           String
-  pin             String          @default("1234")
-  role            String          @default("PUBLICADOR") // PUBLICADOR | PIONEIRO_AUXILIAR | PIONEIRO_REGULAR | ANCIAO | DESENVOLVEDOR | ADMIN
-  monthlyGoal     Int             @default(0)
-  yearlyGoal      Int             @default(0)
-  canUseTimer     Boolean         @default(true)
-  canViewAllHours Boolean         @default(false)
-  canAssignParts  Boolean         @default(false)
-  serviceGroup    String
-  congregationId  String
-  congregation    Congregation    @relation(fields: [congregationId], references: [id], onDelete: Cascade)
-  timeLogs        TimeLog[]
-  monthlyReports  MonthlyReport[]
-  assignments     Assignment[]
-  createdAt       DateTime        @default(now())
+model FieldNote {
+  id             String   @id @default(uuid())
+  memberId       String
+  type           String   // "revisita" | "estudante"
+  personName     String
+  place          String
+  topicDiscussed String   @default("")
+  stoppedAt      String   @default("")
+  updatedAt      DateTime @default(now()) @updatedAt
+  member         Member   @relation(fields: [memberId], references: [id], onDelete: Cascade)
 }
 
 model TimeLog {
   id          String   @id @default(uuid())
   memberId    String
-  member      Member   @relation(fields: [memberId], references: [id], onDelete: Cascade)
   date        String
   durationSec Int
   revisitas   Int      @default(0)
   estudos     Int      @default(0)
-  syncedAt    DateTime @default(now())
-
-  @@index([memberId])
+  synced      Boolean  @default(true)
+  member      Member   @relation(fields: [memberId], references: [id], onDelete: Cascade)
+  createdAt   DateTime @default(now())
 }
 
 model MonthlyReport {
-  id           String   @id @default(uuid())
-  memberId     String
-  member       Member   @relation(fields: [memberId], references: [id], onDelete: Cascade)
-  monthYear    String
-  participated Boolean  @default(true)
-  totalHours   Float    @default(0)
-  returnVisits Int      @default(0)
-  bibleStudies Int      @default(0)
-  notes        String?
-  submittedAt  DateTime @default(now())
-
-  @@unique([memberId, monthYear])
+  id          String   @id @default(uuid())
+  memberId    String
+  monthYear   String
+  totalHours  Float    @default(0)
+  revisitas   Int      @default(0)
+  estudos     Int      @default(0)
+  observacoes String?
+  status      String   @default("entregue")
+  member      Member   @relation(fields: [memberId], references: [id], onDelete: Cascade)
+  updatedAt   DateTime @updatedAt
 }
 
 model Assignment {
   id       String @id @default(uuid())
   cargo    String
+  theme    String?
   data     String
-  local    String @default("Salão Principal")
+  local    String
   status   String @default("pendente")
   memberId String
   member   Member @relation(fields: [memberId], references: [id], onDelete: Cascade)
-
-  @@index([memberId])
-}
-
-model Territory {
-  id             String       @id
-  nome           String
-  quadras        Int
-  status         String
-  responsavel    String
-  lat            Float
-  lng            Float
-  congregationId String
-  congregation   Congregation @relation(fields: [congregationId], references: [id], onDelete: Cascade)
 }
 
 model MidweekMeeting {

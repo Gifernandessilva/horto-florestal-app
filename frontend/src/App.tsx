@@ -15,6 +15,7 @@ interface DrawnArea {
 
 interface FieldNoteItem {
   id: string;
+  memberId?: string;
   type: 'revisita' | 'estudante';
   personName: string;
   place: string;
@@ -831,6 +832,17 @@ function formatWeekTwoLines(label: string): { top: string; bottom?: string } {
   return { top: label };
 }
 
+function formatNoteDate(rawDate?: string): string {
+  if (!rawDate) {
+    return new Date().toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' });
+  }
+  const parsed = new Date(rawDate);
+  if (!Number.isNaN(parsed.getTime())) {
+    return parsed.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' });
+  }
+  return rawDate;
+}
+
 function isElderOrDev(user: MemberProfile | null) {
   if (!user) return false;
   const cargo = user.role.toUpperCase();
@@ -1173,6 +1185,15 @@ export default function App() {
   });
   const [horasDiaInput, setHorasDiaInput] = useState('');
 
+  const [creditosPorMembro, setCreditosPorMembro] = useState<Record<string, number>>(() => {
+    try {
+      return JSON.parse(localStorage.getItem('@horto:hour_credits_by_member') || '{}');
+    } catch {
+      return {};
+    }
+  });
+  const [creditoInput, setCreditoInput] = useState('');
+
   const [showNewAssignmentForm, setShowNewAssignmentForm] = useState(false);
   const [novoCargo, setNovoCargo] = useState('');
   const [novoTemaDiscurso, setNovoTemaDiscurso] = useState('');
@@ -1253,6 +1274,7 @@ export default function App() {
   const [notePlace, setNotePlace] = useState('');
   const [noteTopicDiscussed, setNoteTopicDiscussed] = useState('');
   const [noteStoppedAt, setNoteStoppedAt] = useState('');
+  const [savingNote, setSavingNote] = useState(false);
 
   const [isRunning, setIsRunning] = useState(false);
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
@@ -1266,6 +1288,34 @@ export default function App() {
   const centralizarMapaNoHorto = () => {
     setFocoMapa([...CENTRO_HORTO]);
   };
+
+  const carregarAnotacoesDoBanco = useCallback(async (memberId: string) => {
+    try {
+      const res = await fetch(`${API_URL}/field-notes?memberId=${encodeURIComponent(memberId)}`);
+      if (!res.ok) return;
+      const lista = await res.json();
+      if (!Array.isArray(lista)) return;
+
+      const normalizadas: FieldNoteItem[] = lista.map((n) => ({
+        id: n.id,
+        memberId: n.memberId,
+        type: n.type === 'estudante' ? 'estudante' : 'revisita',
+        personName: n.personName || '',
+        place: n.place || '',
+        topicDiscussed: n.topicDiscussed || '',
+        stoppedAt: n.stoppedAt || '',
+        updatedAt: formatNoteDate(n.updatedAt),
+      }));
+
+      setNotesByMember((prev) => {
+        const proximo = { ...prev, [memberId]: normalizadas };
+        localStorage.setItem('@horto:field_notes_by_member', JSON.stringify(proximo));
+        return proximo;
+      });
+    } catch {
+      // Offline: mantém cache local
+    }
+  }, []);
 
   const abrirNovaAnotacao = () => {
     setEditingNoteId(null);
@@ -1287,7 +1337,7 @@ export default function App() {
     setShowNoteForm(true);
   };
 
-  const salvarAnotacaoCampo = (e: React.FormEvent) => {
+  const salvarAnotacaoCampo = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!currentUser || !notePersonName.trim() || !notePlace.trim()) return;
 
@@ -1296,37 +1346,64 @@ export default function App() {
       month: '2-digit',
     });
 
+    const payload = {
+      memberId: currentUser.id,
+      type: noteType,
+      personName: notePersonName.trim(),
+      place: notePlace.trim(),
+      topicDiscussed: noteTopicDiscussed.trim(),
+      stoppedAt: noteStoppedAt.trim(),
+    };
+
+    setSavingNote(true);
+    try {
+      if (editingNoteId) {
+        const res = await fetch(`${API_URL}/field-notes/${editingNoteId}`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        });
+        if (res.ok) {
+          await carregarAnotacoesDoBanco(currentUser.id);
+          setShowNoteForm(false);
+          setEditingNoteId(null);
+          return;
+        }
+      } else {
+        const res = await fetch(`${API_URL}/field-notes`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        });
+        if (res.ok) {
+          await carregarAnotacoesDoBanco(currentUser.id);
+          setShowNoteForm(false);
+          setEditingNoteId(null);
+          return;
+        }
+      }
+    } catch {
+      // Sem ligação: guarda localmente
+    } finally {
+      setSavingNote(false);
+    }
+
     setNotesByMember((prev) => {
       const listaAtual = prev[currentUser.id] || [];
-      let listaAtualizada: FieldNoteItem[];
-
-      if (editingNoteId) {
-        listaAtualizada = listaAtual.map((n) =>
-          n.id === editingNoteId
-            ? {
-                ...n,
-                type: noteType,
-                personName: notePersonName.trim(),
-                place: notePlace.trim(),
-                topicDiscussed: noteTopicDiscussed.trim(),
-                stoppedAt: noteStoppedAt.trim(),
-                updatedAt: dataAtual,
-              }
-            : n
-        );
-      } else {
-        const novaNota: FieldNoteItem = {
-          id: crypto.randomUUID(),
-          type: noteType,
-          personName: notePersonName.trim(),
-          place: notePlace.trim(),
-          topicDiscussed: noteTopicDiscussed.trim(),
-          stoppedAt: noteStoppedAt.trim(),
-          updatedAt: dataAtual,
-        };
-        listaAtualizada = [novaNota, ...listaAtual];
-      }
-
+      const listaAtualizada = editingNoteId
+        ? listaAtual.map((n) =>
+            n.id === editingNoteId
+              ? { ...n, ...payload, updatedAt: dataAtual }
+              : n
+          )
+        : [
+            {
+              id: crypto.randomUUID(),
+              ...payload,
+              updatedAt: dataAtual,
+            },
+            ...listaAtual,
+          ];
       const proximoMapa = { ...prev, [currentUser.id]: listaAtualizada };
       localStorage.setItem('@horto:field_notes_by_member', JSON.stringify(proximoMapa));
       return proximoMapa;
@@ -1340,8 +1417,14 @@ export default function App() {
     setNoteStoppedAt('');
   };
 
-  const removerAnotacaoCampo = (noteId: string) => {
+  const removerAnotacaoCampo = async (noteId: string) => {
     if (!currentUser) return;
+    try {
+      await fetch(`${API_URL}/field-notes/${noteId}`, { method: 'DELETE' });
+    } catch {
+      // Sem ligação: remove localmente
+    }
+
     setNotesByMember((prev) => {
       const listaAtual = prev[currentUser.id] || [];
       const listaAtualizada = listaAtual.filter((n) => n.id !== noteId);
@@ -1349,6 +1432,7 @@ export default function App() {
       localStorage.setItem('@horto:field_notes_by_member', JSON.stringify(proximoMapa));
       return proximoMapa;
     });
+
     if (editingNoteId === noteId) {
       setShowNoteForm(false);
       setEditingNoteId(null);
@@ -1485,28 +1569,33 @@ export default function App() {
     }
   };
 
-  const aplicarUtilizador = useCallback((u: MemberProfile | null) => {
-    setCurrentUser(u);
-    setMemberToDeleteId(null);
-    setDeletePassword('');
-    setHorasDiaInput('');
-    setShowNoteForm(false);
-    setEditingNoteId(null);
-    if (u) {
-      localStorage.setItem('@horto:current_user_id', u.id);
-      if (!canMemberUseTimer(u)) {
+  const aplicarUtilizador = useCallback(
+    (u: MemberProfile | null) => {
+      setCurrentUser(u);
+      setMemberToDeleteId(null);
+      setDeletePassword('');
+      setHorasDiaInput('');
+      setCreditoInput('');
+      setShowNoteForm(false);
+      setEditingNoteId(null);
+      if (u) {
+        localStorage.setItem('@horto:current_user_id', u.id);
+        carregarAnotacoesDoBanco(u.id);
+        if (!canMemberUseTimer(u)) {
+          setIsRunning(false);
+          setElapsedSeconds(0);
+          return;
+        }
+        const estado = lerCronometroDoUtilizador(u.id);
+        setIsRunning(estado.running);
+        setElapsedSeconds(estado.seconds);
+      } else {
         setIsRunning(false);
         setElapsedSeconds(0);
-        return;
       }
-      const estado = lerCronometroDoUtilizador(u.id);
-      setIsRunning(estado.running);
-      setElapsedSeconds(estado.seconds);
-    } else {
-      setIsRunning(false);
-      setElapsedSeconds(0);
-    }
-  }, []);
+    },
+    [carregarAnotacoesDoBanco]
+  );
 
   const carregarDadosDoBanco = useCallback(async () => {
     try {
@@ -1639,6 +1728,34 @@ export default function App() {
 
   const removerHorasDoDiaNoCalendario = (dia: number) => {
     salvarHorasDoDiaNoCalendario(dia, 0);
+  };
+
+  const salvarCreditoHoras = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!currentUser) return;
+    const valor = Number(creditoInput.replace(',', '.'));
+    if (Number.isNaN(valor) || valor < 0) {
+      alert('Digite um valor válido de horas de crédito (ex: 1 ou 1.5).');
+      return;
+    }
+    setCreditosPorMembro((prev) => {
+      const atualizado = {
+        ...prev,
+        [currentUser.id]: +((prev[currentUser.id] || 0) + valor).toFixed(2),
+      };
+      localStorage.setItem('@horto:hour_credits_by_member', JSON.stringify(atualizado));
+      return atualizado;
+    });
+    setCreditoInput('');
+  };
+
+  const limparCreditosHoras = () => {
+    if (!currentUser) return;
+    setCreditosPorMembro((prev) => {
+      const atualizado = { ...prev, [currentUser.id]: 0 };
+      localStorage.setItem('@horto:hour_credits_by_member', JSON.stringify(atualizado));
+      return atualizado;
+    });
   };
 
   useEffect(() => {
@@ -2371,16 +2488,19 @@ export default function App() {
     .toFixed(2);
 
   const horasSalvas = +(totalHorasCalendario + segundosNoBanco / 3600).toFixed(2);
+  const creditosDoMes = +(creditosPorMembro[currentUser.id] || 0).toFixed(2);
+  const horasComCreditos = +(horasSalvas + creditosDoMes).toFixed(2);
+
   const metaMensal = currentUser.monthlyGoal || 50;
   const metaAnual = currentUser.yearlyGoal || (metaMensal > 0 ? metaMensal * 12 : 600);
 
   const horasRelatoriosAnteriores = (currentUser.monthlyReports || [])
     .filter((r) => r.monthYear !== MES_ATUAL)
     .reduce((acc, r) => acc + r.totalHours, 0);
-  const horasAnoAcumuladas = +(horasRelatoriosAnteriores + horasSalvas).toFixed(2);
-  const faltamNoMes = Math.max(0, +(metaMensal - horasSalvas).toFixed(2));
+  const horasAnoAcumuladas = +(horasRelatoriosAnteriores + horasComCreditos).toFixed(2);
+  const faltamNoMes = Math.max(0, +(metaMensal - horasComCreditos).toFixed(2));
   const faltamNoAno = Math.max(0, +(metaAnual - horasAnoAcumuladas).toFixed(2));
-  const progressoPercentual = Math.min(Math.round((horasSalvas / metaMensal) * 100), 100);
+  const progressoPercentual = Math.min(Math.round((horasComCreditos / metaMensal) * 100), 100);
 
   const infoDiaSelecionado = resumoPorDia[diaSelecionadoCalendario] || {
     horas: 0,
@@ -2588,7 +2708,7 @@ export default function App() {
                         {formatTime(elapsedSeconds)}
                       </span>
                       <span className="text-[11px] text-[#8FA38B] font-semibold mt-1.5">
-                        Mês: {horasSalvas}h
+                        Mês: {horasComCreditos}h
                       </span>
                     </div>
 
@@ -2634,7 +2754,7 @@ export default function App() {
                   <div className="grid grid-cols-3 gap-2.5 text-center">
                     <div className={`rounded-2xl p-3 border ${cardStyle}`}>
                       <span className="text-[10px] uppercase opacity-70 block">Horas Mês</span>
-                      <strong className="text-base font-extrabold">{horasSalvas}h</strong>
+                      <strong className="text-base font-extrabold">{horasComCreditos}h</strong>
                     </div>
                     <div className={`rounded-2xl p-3 border ${cardStyle}`}>
                       <span className="text-[10px] uppercase opacity-70 block">Revisitas</span>
@@ -2666,7 +2786,7 @@ export default function App() {
                         <div className="p-2.5 rounded-xl bg-[#121A13]/50 border border-[#2F4231]">
                           <span className="text-[10px] opacity-75 block">Faltam no Mês</span>
                           <strong className="text-sm text-amber-300">{faltamNoMes}h</strong>
-                          <span className="text-[10px] opacity-70 block">Feitas: {horasSalvas}h / {metaMensal}h</span>
+                          <span className="text-[10px] opacity-70 block">Feitas: {horasComCreditos}h / {metaMensal}h</span>
                         </div>
                         <div className="p-2.5 rounded-xl bg-[#121A13]/50 border border-[#2F4231]">
                           <span className="text-[10px] opacity-75 block">Faltam no Ano</span>
@@ -2753,6 +2873,50 @@ export default function App() {
                       </div>
                     </div>
                   )}
+
+                  <div className={`rounded-2xl p-4 border space-y-2.5 ${cardStyle}`}>
+                    <div className="flex justify-between items-center">
+                      <div>
+                        <span className="text-[10px] uppercase tracking-widest text-sky-400 font-extrabold block">
+                          Créditos de Horas • Mês Atual
+                        </span>
+                        <strong className="text-sm text-white">
+                          {creditosDoMes}h de crédito
+                        </strong>
+                      </div>
+
+                      {creditosDoMes > 0 && (
+                        <button
+                          type="button"
+                          onClick={limparCreditosHoras}
+                          className="px-2.5 py-1 rounded-lg bg-red-950/90 hover:bg-red-900 text-red-200 border border-red-800/70 text-[10px] font-bold cursor-pointer"
+                        >
+                          ✕ Zerar créditos
+                        </button>
+                      )}
+                    </div>
+
+                    <p className="text-[11px] opacity-80">
+                      Total com créditos: <strong className="text-emerald-300">{horasComCreditos}h</strong> (Horas: {horasSalvas}h + Créditos: {creditosDoMes}h)
+                    </p>
+
+                    <form onSubmit={salvarCreditoHoras} className="flex gap-1.5">
+                      <input
+                        type="text"
+                        inputMode="decimal"
+                        placeholder="Adicionar horas de crédito (ex: 1 ou 2.5)"
+                        value={creditoInput}
+                        onChange={(e) => setCreditoInput(e.target.value)}
+                        className="flex-1 px-2.5 py-1.5 rounded-lg bg-[#121A13] border border-[#3A523D] text-white text-xs"
+                      />
+                      <button
+                        type="submit"
+                        className="px-3 py-1.5 rounded-lg bg-[#466044] hover:bg-[#537150] text-white text-xs font-bold cursor-pointer"
+                      >
+                        + Adicionar
+                      </button>
+                    </form>
+                  </div>
                 </>
               ) : (
                 <div className={`rounded-2xl p-4 border space-y-3 ${cardStyle}`}>
@@ -2837,7 +3001,7 @@ export default function App() {
                 <div className="flex justify-between items-center gap-2">
                   <div>
                     <span className="text-[10px] uppercase tracking-widest text-[#8FA38B] font-extrabold block">
-                      Caderno de Campo
+                      Caderno de Campo • PostgreSQL
                     </span>
                     <strong className="text-xs">
                       Estudantes e Revisitas ({anotacoesDoMembro.length})
@@ -2937,9 +3101,14 @@ export default function App() {
 
                     <button
                       type="submit"
-                      className="w-full py-2 rounded-lg font-bold bg-emerald-700 hover:bg-emerald-600 text-white cursor-pointer"
+                      disabled={savingNote}
+                      className="w-full py-2 rounded-lg font-bold bg-emerald-700 hover:bg-emerald-600 disabled:opacity-50 text-white cursor-pointer"
                     >
-                      {editingNoteId ? '💾 Atualizar Anotação' : '💾 Salvar Anotação'}
+                      {savingNote
+                        ? 'Salvando...'
+                        : editingNoteId
+                        ? '💾 Atualizar no Banco'
+                        : '💾 Salvar no Banco'}
                     </button>
                   </form>
                 )}
@@ -3937,7 +4106,7 @@ export default function App() {
                   <div className="grid grid-cols-3 gap-2 text-center mb-3">
                     <div className="p-2 rounded-xl bg-[#121A13]/40">
                       <span className="text-xs opacity-75 block">Horas</span>
-                      <strong className="text-lg">{horasSalvas}h</strong>
+                      <strong className="text-lg">{horasComCreditos}h</strong>
                     </div>
                     <div className="p-2 rounded-xl bg-[#121A13]/40">
                       <span className="text-xs opacity-75 block">Revisitas</span>
@@ -4002,7 +4171,7 @@ export default function App() {
                 />
 
                 <button
-                  onClick={() => enviarRelatorioMensalNoBanco(horasSalvas)}
+                  onClick={() => enviarRelatorioMensalNoBanco(horasComCreditos)}
                   className="w-full py-2.5 rounded-xl text-xs font-bold uppercase bg-[#466044] hover:bg-[#537150] text-white cursor-pointer"
                 >
                   {meuRelatorioMes
