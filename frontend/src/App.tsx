@@ -2,7 +2,7 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import L from 'leaflet';
 
-type Tab = 'inicio' | 'escalas' | 'territorios' | 'relatorios';
+type Tab = 'inicio' | 'campo' | 'escalas' | 'territorios' | 'relatorios';
 type ScheduleSubTab = 'meio_de_semana' | 'fim_de_semana' | 'servico';
 
 interface DrawnArea {
@@ -2765,158 +2765,6 @@ export default function App() {
                       <strong className="text-base font-extrabold">{estudos}</strong>
                     </div>
                   </div>
-
-                  {podeVerMyService && (
-                    <div className={`rounded-2xl p-4 border space-y-3 ${cardStyle}`}>
-                      <div className="flex justify-between items-center">
-                        <div>
-                          <span className="text-[10px] uppercase tracking-widest text-emerald-400 font-extrabold block">
-                            My Service • Metas e Calendário
-                          </span>
-                          <strong className="text-xs">
-                            {currentUser.role.replace('_', ' ')} • Meta Mensal {metaMensal}h / Anual {metaAnual}h
-                          </strong>
-                        </div>
-                        <span className="text-[10px] px-2 py-0.5 rounded bg-emerald-950 text-emerald-300 border border-emerald-700 font-bold">
-                          {progressoPercentual}%
-                        </span>
-                      </div>
-
-                      <div className="grid grid-cols-2 gap-2 text-xs">
-                        <div className="p-2.5 rounded-xl bg-[#121A13]/50 border border-[#2F4231]">
-                          <span className="text-[10px] opacity-75 block">Faltam no Mês</span>
-                          <strong className="text-sm text-amber-300">{faltamNoMes}h</strong>
-                          <span className="text-[10px] opacity-70 block">Feitas: {horasComCreditos}h / {metaMensal}h</span>
-                        </div>
-                        <div className="p-2.5 rounded-xl bg-[#121A13]/50 border border-[#2F4231]">
-                          <span className="text-[10px] opacity-75 block">Faltam no Ano</span>
-                          <strong className="text-sm text-emerald-300">{faltamNoAno}h</strong>
-                          <span className="text-[10px] opacity-70 block">Feitas: {horasAnoAcumuladas}h / {metaAnual}h</span>
-                        </div>
-                      </div>
-
-                      <div>
-                        <div className="flex justify-between items-center text-[11px] mb-2">
-                          <span className="font-bold">Calendário • Novembro 2026</span>
-                          <span className="text-[#8FA38B]">Dia {diaSelecionadoCalendario}/11</span>
-                        </div>
-
-                        <div className="grid grid-cols-7 gap-1 text-center text-[10px]">
-                          {Array.from({ length: DIAS_NOVEMBRO }, (_, idx) => {
-                            const dia = idx + 1;
-                            const infoDia = resumoPorDia[dia];
-                            const temHoras = infoDia.horas > 0;
-                            const selecionado = diaSelecionadoCalendario === dia;
-                            return (
-                              <button
-                                key={dia}
-                                onClick={() => setDiaSelecionadoCalendario(dia)}
-                                className={`py-1 px-0.5 rounded-lg font-semibold transition cursor-pointer flex flex-col items-center leading-tight ${
-                                  selecionado
-                                    ? 'bg-[#466044] text-white ring-1 ring-emerald-300'
-                                    : temHoras
-                                    ? 'bg-emerald-950/80 text-emerald-300 border border-emerald-700/60'
-                                    : 'bg-[#121A13]/40 text-[#A5B8A3] hover:bg-[#233325]'
-                                }`}
-                              >
-                                <span>{dia}</span>
-                                <span className="text-[9px] opacity-90">
-                                  {temHoras ? `${infoDia.horas}h` : '-'}
-                                </span>
-                              </button>
-                            );
-                          })}
-                        </div>
-
-                        <div className="text-[11px] opacity-90 mt-2 bg-[#121A13]/50 border border-[#2F4231] px-3 py-2 rounded-xl flex justify-between items-center gap-2">
-                          <div>
-                            <strong className="block text-white">
-                              Dia {diaSelecionadoCalendario}/11 • {infoDiaSelecionado.horas}h marcadas
-                            </strong>
-                            <span className="text-[10px] opacity-75">
-                              Toque para ajustar ou remover as horas deste dia
-                            </span>
-                          </div>
-
-                          <div className="flex items-center gap-1.5">
-                            {infoDiaSelecionado.horas > 0 && (
-                              <button
-                                type="button"
-                                onClick={() => removerHorasDoDiaNoCalendario(diaSelecionadoCalendario)}
-                                className="px-2 py-1 rounded-lg bg-red-950/90 hover:bg-red-900 text-red-200 border border-red-800/70 text-[10px] font-bold cursor-pointer"
-                              >
-                                ✕ Remover dia
-                              </button>
-                            )}
-                            <span className="text-xs font-extrabold text-emerald-300">
-                              {infoDiaSelecionado.horas}h
-                            </span>
-                          </div>
-                        </div>
-
-                        <form onSubmit={aplicarHorasDigitadasNoDia} className="mt-2.5 flex gap-1.5">
-                          <input
-                            type="text"
-                            inputMode="decimal"
-                            placeholder={`Horas no dia ${diaSelecionadoCalendario}/11 (ex: 1 ou 1.5)`}
-                            value={horasDiaInput}
-                            onChange={(e) => setHorasDiaInput(e.target.value)}
-                            className="flex-1 px-2.5 py-1.5 rounded-lg bg-[#121A13] border border-[#3A523D] text-white text-xs"
-                          />
-                          <button
-                            type="submit"
-                            className="px-3 py-1.5 rounded-lg bg-[#466044] hover:bg-[#537150] text-white text-xs font-bold cursor-pointer"
-                          >
-                            Salvar dia
-                          </button>
-                        </form>
-                      </div>
-                    </div>
-                  )}
-
-                  <div className={`rounded-2xl p-4 border space-y-2.5 ${cardStyle}`}>
-                    <div className="flex justify-between items-center">
-                      <div>
-                        <span className="text-[10px] uppercase tracking-widest text-sky-400 font-extrabold block">
-                          Créditos de Horas • Mês Atual
-                        </span>
-                        <strong className="text-sm text-white">
-                          {creditosDoMes}h de crédito
-                        </strong>
-                      </div>
-
-                      {creditosDoMes > 0 && (
-                        <button
-                          type="button"
-                          onClick={limparCreditosHoras}
-                          className="px-2.5 py-1 rounded-lg bg-red-950/90 hover:bg-red-900 text-red-200 border border-red-800/70 text-[10px] font-bold cursor-pointer"
-                        >
-                          ✕ Zerar créditos
-                        </button>
-                      )}
-                    </div>
-
-                    <p className="text-[11px] opacity-80">
-                      Total com créditos: <strong className="text-emerald-300">{horasComCreditos}h</strong> (Horas: {horasSalvas}h + Créditos: {creditosDoMes}h)
-                    </p>
-
-                    <form onSubmit={salvarCreditoHoras} className="flex gap-1.5">
-                      <input
-                        type="text"
-                        inputMode="decimal"
-                        placeholder="Adicionar horas de crédito (ex: 1 ou 2.5)"
-                        value={creditoInput}
-                        onChange={(e) => setCreditoInput(e.target.value)}
-                        className="flex-1 px-2.5 py-1.5 rounded-lg bg-[#121A13] border border-[#3A523D] text-white text-xs"
-                      />
-                      <button
-                        type="submit"
-                        className="px-3 py-1.5 rounded-lg bg-[#466044] hover:bg-[#537150] text-white text-xs font-bold cursor-pointer"
-                      >
-                        + Adicionar
-                      </button>
-                    </form>
-                  </div>
                 </>
               ) : (
                 <div className={`rounded-2xl p-4 border space-y-3 ${cardStyle}`}>
@@ -2956,6 +2804,180 @@ export default function App() {
                       ✕ Não
                     </button>
                   </div>
+                </div>
+              )}
+
+              <button
+                type="button"
+                onClick={() => setActiveTab('campo')}
+                className={`w-full rounded-2xl p-3.5 border flex items-center justify-between text-left transition hover:border-emerald-500/70 cursor-pointer ${cardStyle}`}
+              >
+                <div>
+                  <span className="text-[10px] uppercase tracking-widest text-emerald-400 font-extrabold block">
+                    Aba Dedicada de Campo
+                  </span>
+                  <strong className="text-xs text-white">
+                    Calendário • Créditos ({creditosDoMes}h) • {anotacoesDoMembro.length} Anotações
+                  </strong>
+                </div>
+                <span className="text-xs font-bold text-emerald-300">Abrir →</span>
+              </button>
+            </div>
+          )}
+
+          {abaEfetiva === 'campo' && (
+            <div className="space-y-3.5">
+              {ehPioneiro && podeVerMyService && (
+                <div className={`rounded-2xl p-4 border space-y-3 ${cardStyle}`}>
+                  <div className="flex justify-between items-center">
+                    <div>
+                      <span className="text-[10px] uppercase tracking-widest text-emerald-400 font-extrabold block">
+                        My Service • Metas e Calendário
+                      </span>
+                      <strong className="text-xs">
+                        {currentUser.role.replace('_', ' ')} • Meta Mensal {metaMensal}h / Anual {metaAnual}h
+                      </strong>
+                    </div>
+                    <span className="text-[10px] px-2 py-0.5 rounded bg-emerald-950 text-emerald-300 border border-emerald-700 font-bold">
+                      {progressoPercentual}%
+                    </span>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-2 text-xs">
+                    <div className="p-2.5 rounded-xl bg-[#121A13]/50 border border-[#2F4231]">
+                      <span className="text-[10px] opacity-75 block">Faltam no Mês</span>
+                      <strong className="text-sm text-amber-300">{faltamNoMes}h</strong>
+                      <span className="text-[10px] opacity-70 block">Feitas: {horasComCreditos}h / {metaMensal}h</span>
+                    </div>
+                    <div className="p-2.5 rounded-xl bg-[#121A13]/50 border border-[#2F4231]">
+                      <span className="text-[10px] opacity-75 block">Faltam no Ano</span>
+                      <strong className="text-sm text-emerald-300">{faltamNoAno}h</strong>
+                      <span className="text-[10px] opacity-70 block">Feitas: {horasAnoAcumuladas}h / {metaAnual}h</span>
+                    </div>
+                  </div>
+
+                  <div>
+                    <div className="flex justify-between items-center text-[11px] mb-2">
+                      <span className="font-bold">Calendário • Novembro 2026</span>
+                      <span className="text-[#8FA38B]">Dia {diaSelecionadoCalendario}/11</span>
+                    </div>
+
+                    <div className="grid grid-cols-7 gap-1 text-center text-[10px]">
+                      {Array.from({ length: DIAS_NOVEMBRO }, (_, idx) => {
+                        const dia = idx + 1;
+                        const infoDia = resumoPorDia[dia];
+                        const temHoras = infoDia.horas > 0;
+                        const selecionado = diaSelecionadoCalendario === dia;
+                        return (
+                          <button
+                            key={dia}
+                            onClick={() => setDiaSelecionadoCalendario(dia)}
+                            className={`py-1 px-0.5 rounded-lg font-semibold transition cursor-pointer flex flex-col items-center leading-tight ${
+                              selecionado
+                                ? 'bg-[#466044] text-white ring-1 ring-emerald-300'
+                                : temHoras
+                                ? 'bg-emerald-950/80 text-emerald-300 border border-emerald-700/60'
+                                : 'bg-[#121A13]/40 text-[#A5B8A3] hover:bg-[#233325]'
+                            }`}
+                          >
+                            <span>{dia}</span>
+                            <span className="text-[9px] opacity-90">
+                              {temHoras ? `${infoDia.horas}h` : '-'}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    <div className="text-[11px] opacity-90 mt-2 bg-[#121A13]/50 border border-[#2F4231] px-3 py-2 rounded-xl flex justify-between items-center gap-2">
+                      <div>
+                        <strong className="block text-white">
+                          Dia {diaSelecionadoCalendario}/11 • {infoDiaSelecionado.horas}h marcadas
+                        </strong>
+                        <span className="text-[10px] opacity-75">
+                          Toque para ajustar ou remover as horas deste dia
+                        </span>
+                      </div>
+
+                      <div className="flex items-center gap-1.5">
+                        {infoDiaSelecionado.horas > 0 && (
+                          <button
+                            type="button"
+                            onClick={() => removerHorasDoDiaNoCalendario(diaSelecionadoCalendario)}
+                            className="px-2 py-1 rounded-lg bg-red-950/90 hover:bg-red-900 text-red-200 border border-red-800/70 text-[10px] font-bold cursor-pointer"
+                          >
+                            ✕ Remover dia
+                          </button>
+                        )}
+                        <span className="text-xs font-extrabold text-emerald-300">
+                          {infoDiaSelecionado.horas}h
+                        </span>
+                      </div>
+                    </div>
+
+                    <form onSubmit={aplicarHorasDigitadasNoDia} className="mt-2.5 flex gap-1.5">
+                      <input
+                        type="text"
+                        inputMode="decimal"
+                        placeholder={`Horas no dia ${diaSelecionadoCalendario}/11 (ex: 1 ou 1.5)`}
+                        value={horasDiaInput}
+                        onChange={(e) => setHorasDiaInput(e.target.value)}
+                        className="flex-1 px-2.5 py-1.5 rounded-lg bg-[#121A13] border border-[#3A523D] text-white text-xs"
+                      />
+                      <button
+                        type="submit"
+                        className="px-3 py-1.5 rounded-lg bg-[#466044] hover:bg-[#537150] text-white text-xs font-bold cursor-pointer"
+                      >
+                        Salvar dia
+                      </button>
+                    </form>
+                  </div>
+                </div>
+              )}
+
+              {ehPioneiro && (
+                <div className={`rounded-2xl p-4 border space-y-2.5 ${cardStyle}`}>
+                  <div className="flex justify-between items-center">
+                    <div>
+                      <span className="text-[10px] uppercase tracking-widest text-sky-400 font-extrabold block">
+                        Créditos de Horas • Mês Atual
+                      </span>
+                      <strong className="text-sm text-white">
+                        {creditosDoMes}h de crédito
+                      </strong>
+                    </div>
+
+                    {creditosDoMes > 0 && (
+                      <button
+                        type="button"
+                        onClick={limparCreditosHoras}
+                        className="px-2.5 py-1 rounded-lg bg-red-950/90 hover:bg-red-900 text-red-200 border border-red-800/70 text-[10px] font-bold cursor-pointer"
+                      >
+                        ✕ Zerar créditos
+                      </button>
+                    )}
+                  </div>
+
+                  <p className="text-[11px] opacity-80">
+                    Total com créditos: <strong className="text-emerald-300">{horasComCreditos}h</strong> (Horas: {horasSalvas}h + Créditos: {creditosDoMes}h)
+                  </p>
+
+                  <form onSubmit={salvarCreditoHoras} className="flex gap-1.5">
+                    <input
+                      type="text"
+                      inputMode="decimal"
+                      placeholder="Adicionar horas de crédito (ex: 1 ou 2.5)"
+                      value={creditoInput}
+                      onChange={(e) => setCreditoInput(e.target.value)}
+                      className="flex-1 px-2.5 py-1.5 rounded-lg bg-[#121A13] border border-[#3A523D] text-white text-xs"
+                    />
+                    <button
+                      type="submit"
+                      className="px-3 py-1.5 rounded-lg bg-[#466044] hover:bg-[#537150] text-white text-xs font-bold cursor-pointer"
+                    >
+                      + Adicionar
+                    </button>
+                  </form>
                 </div>
               )}
 
@@ -4358,13 +4380,49 @@ export default function App() {
           )}
         </div>
 
-        <nav className="mt-6 bg-[#1A261C] border border-[#2F4231] rounded-2xl p-2.5 flex justify-around text-xs text-[#A5B8A3]">
-          <button onClick={() => setActiveTab('inicio')} className={`flex flex-col items-center px-3 py-1 rounded-xl cursor-pointer ${abaEfetiva === 'inicio' ? 'text-white font-bold bg-[#28382A]' : ''}`}>🏠<span>Início</span></button>
-          <button onClick={() => setActiveTab('escalas')} className={`flex flex-col items-center px-3 py-1 rounded-xl cursor-pointer ${abaEfetiva === 'escalas' ? 'text-white font-bold bg-[#28382A]' : ''}`}>📅<span>Programação</span></button>
+        <nav className="mt-6 bg-[#1A261C] border border-[#2F4231] rounded-2xl p-2 flex justify-around text-[11px] text-[#A5B8A3]">
+          <button
+            onClick={() => setActiveTab('inicio')}
+            className={`flex flex-col items-center px-2 py-1 rounded-xl cursor-pointer ${
+              abaEfetiva === 'inicio' ? 'text-white font-bold bg-[#28382A]' : ''
+            }`}
+          >
+            🏠<span>Início</span>
+          </button>
+          <button
+            onClick={() => setActiveTab('campo')}
+            className={`flex flex-col items-center px-2 py-1 rounded-xl cursor-pointer ${
+              abaEfetiva === 'campo' ? 'text-white font-bold bg-[#28382A]' : ''
+            }`}
+          >
+            📖<span>Campo</span>
+          </button>
+          <button
+            onClick={() => setActiveTab('escalas')}
+            className={`flex flex-col items-center px-2 py-1 rounded-xl cursor-pointer ${
+              abaEfetiva === 'escalas' ? 'text-white font-bold bg-[#28382A]' : ''
+            }`}
+          >
+            📅<span>Escalas</span>
+          </button>
           {podeVerTerritorios && (
-            <button onClick={() => setActiveTab('territorios')} className={`flex flex-col items-center px-3 py-1 rounded-xl cursor-pointer ${abaEfetiva === 'territorios' ? 'text-white font-bold bg-[#28382A]' : ''}`}>🗺️<span>Territórios</span></button>
+            <button
+              onClick={() => setActiveTab('territorios')}
+              className={`flex flex-col items-center px-2 py-1 rounded-xl cursor-pointer ${
+                abaEfetiva === 'territorios' ? 'text-white font-bold bg-[#28382A]' : ''
+              }`}
+            >
+              🗺️<span>Mapas</span>
+            </button>
           )}
-          <button onClick={() => setActiveTab('relatorios')} className={`flex flex-col items-center px-3 py-1 rounded-xl cursor-pointer ${abaEfetiva === 'relatorios' ? 'text-white font-bold bg-[#28382A]' : ''}`}>📊<span>Relatórios</span></button>
+          <button
+            onClick={() => setActiveTab('relatorios')}
+            className={`flex flex-col items-center px-2 py-1 rounded-xl cursor-pointer ${
+              abaEfetiva === 'relatorios' ? 'text-white font-bold bg-[#28382A]' : ''
+            }`}
+          >
+            📊<span>Relatórios</span>
+          </button>
         </nav>
       </div>
     </div>
