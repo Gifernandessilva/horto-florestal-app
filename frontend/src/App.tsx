@@ -93,13 +93,14 @@ interface MemberProfile {
   canUseTimer?: boolean;
   canViewAllHours?: boolean;
   canAssignParts?: boolean;
+  assignedElderId?: string | null;
   serviceGroup: string;
   timeLogs?: TimeSession[];
   monthlyReports?: MonthlyReportItem[];
 }
 
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:3000/api';
-const MES_ATUAL = '2026-11';
+const MES_ATUAL = '2026-12';
 const DIAS_NOVEMBRO = 30;
 const CENTRO_HORTO: [number, number] = [-9.9508, -67.8248];
 
@@ -366,443 +367,6 @@ const SEMANAS_PADRAO_HOURGLASS: MidweekMeetingItem[] = [
       },
     ]),
   },
-  {
-    id: 'preset-23-29-nov',
-    weekLabel: '23–29 de nov. de 2026',
-    chairman: 'Wdeyverson M. de Freitas',
-    openingPrayer: 'Wdeyverson M. de Freitas',
-    closingPrayer: 'Manoel',
-    partsJson: JSON.stringify([
-      {
-        section: 'Cabecalho',
-        title: 'quarta-feira, 25 de novembro de 2026 • LAMENTAÇÕES 3-5',
-        description: 'Cântico 158: ‘Não vai se atrasar!’',
-        assignee: 'Cântico 74: A canção do Reino',
-      },
-      {
-        section: 'TESOUROS DA PALAVRA DE DEUS',
-        title: '1. Não desista quando passar por provações (10 min)',
-        assignee: 'Anselmo',
-      },
-      {
-        section: 'TESOUROS DA PALAVRA DE DEUS',
-        title: '2. Joias espirituais (10 min)',
-        assignee: 'Aquiles A. de Oliveira',
-      },
-      {
-        section: 'TESOUROS DA PALAVRA DE DEUS',
-        title: '3. Leitura da Bíblia (4 min) Lam. 3:19-42 (th lição 12)',
-        assignee: 'Júlio César',
-      },
-      {
-        section: 'FAÇA SEU MELHOR NO MINISTÉRIO',
-        title: '4. Iniciando conversas (3 min)',
-        description: 'DE CASA EM CASA. Fale sobre uma verdade da Bíblia. Talvez você possa usar uma das que estão no apêndice A da brochura Ame as Pessoas. (lmd lição 5 ponto 4)',
-        assignee: 'Rose Peres',
-        assistant: 'Marta Silva',
-      },
-      {
-        section: 'FAÇA SEU MELHOR NO MINISTÉRIO',
-        title: '5. Iniciando conversas (4 min)',
-        description: 'TESTEMUNHO INFORMAL. Ofereça um folheto. (lmd lição 4 ponto 3)',
-        assignee: 'Leila',
-        assistant: 'Izaltina G. Coelho',
-      },
-      {
-        section: 'FAÇA SEU MELHOR NO MINISTÉRIO',
-        title: '6. Discurso (5 min)',
-        description: 'w25.12 26-30 — Tema: Idosos — vocês são uma joia para a congregação. (th lição 16)',
-        assignee: 'Sandro',
-      },
-      {
-        section: 'NOSSA VIDA CRISTÃ',
-        title: 'Cântico 109: Mostre amor de coração',
-        assignee: '',
-      },
-      {
-        section: 'NOSSA VIDA CRISTÃ',
-        title: '7. Ajude os cuidadores a não desanimar (15 min) Consideração.',
-        assignee: 'Valderimar C. Monteiro',
-      },
-      {
-        section: 'NOSSA VIDA CRISTÃ',
-        title: '8. Estudo bíblico de congregação (30 min)',
-        description: 'wcg cap. 18',
-        assignee: 'Djonata Bertolini',
-        assistant: 'Taylisson Mesquita',
-      },
-      {
-        section: 'ÁUDIO/VÍDEO & INDICADORES',
-        title: 'Áudio',
-        assignee: 'Anselmo',
-        assistant: 'Áudio e Vídeo',
-      },
-      {
-        section: 'ÁUDIO/VÍDEO & INDICADORES',
-        title: 'Microfone Volante',
-        assignee: 'James',
-        assistant: 'Palco e Microfone',
-        description: 'Gabriel S. Aguiar|Microfone',
-      },
-      {
-        section: 'ÁUDIO/VÍDEO & INDICADORES',
-        title: 'Indicador',
-        assignee: 'Jesuino',
-        assistant: 'Interno',
-        description: 'Edgard|Externo',
-      },
-    ]),
-  },
-  {
-    id: 'preset-30-nov-6-dez',
-    weekLabel: '30 de nov.–6 de dez. de 2026',
-    chairman: 'Djonata Bertolini',
-    openingPrayer: 'Anselmo',
-    closingPrayer: 'Aquiles A. de Oliveira',
-    partsJson: JSON.stringify([
-      {
-        section: 'Cabecalho',
-        title: 'quarta-feira, 2 de dezembro de 2026 • EZEQUIEL 1-3',
-        description: 'Cântico 40: A quem pertence este lugar?',
-        assignee: 'Cântico 99: Milhares de irmãos',
-      },
-      {
-        section: 'TESOUROS DA PALAVRA DE DEUS',
-        title: '1. O carro celestial de Jeová em movimento (10 min)',
-        assignee: 'Aquiles A. de Oliveira',
-      },
-      {
-        section: 'TESOUROS DA PALAVRA DE DEUS',
-        title: '2. Joias espirituais (10 min)',
-        assignee: 'Wdeyverson M. de Freitas',
-      },
-      {
-        section: 'TESOUROS DA PALAVRA DE DEUS',
-        title: '3. Leitura da Bíblia (4 min) Eze. 1:1-14 (th lição 5)',
-        assignee: 'Gabriel S. Aguiar',
-      },
-      {
-        section: 'FAÇA SEU MELHOR NO MINISTÉRIO',
-        title: '4. Iniciando conversas (3 min)',
-        description: 'DE CASA EM CASA. Use uma pergunta para despertar interesse. (lmd lição 1 ponto 3)',
-        assignee: 'Camila Medeiros',
-        assistant: 'Léia',
-      },
-      {
-        section: 'FAÇA SEU MELHOR NO MINISTÉRIO',
-        title: '5. Cultivando o interesse (4 min)',
-        description: 'DE CASA EM CASA. Responda a uma pergunta feita na visita anterior. (lmd lição 8 ponto 3)',
-        assignee: 'Rose Peres',
-        assistant: 'Marta Silva',
-      },
-      {
-        section: 'FAÇA SEU MELHOR NO MINISTÉRIO',
-        title: '6. Fazendo discípulos (5 min)',
-        description: 'Incentive o estudante a ler a Bíblia diariamente. (th lição 10)',
-        assignee: 'Taylisson Mesquita',
-        assistant: 'Júlio César',
-      },
-      {
-        section: 'NOSSA VIDA CRISTÃ',
-        title: 'Cântico 67: “Prega a palavra”',
-        assignee: '',
-      },
-      {
-        section: 'NOSSA VIDA CRISTÃ',
-        title: '7. Acompanhe o carro de Jeová (15 min) Consideração.',
-        assignee: 'Djonata Bertolini',
-      },
-      {
-        section: 'NOSSA VIDA CRISTÃ',
-        title: '8. Estudo bíblico de congregação (30 min)',
-        description: 'wcg cap. 19',
-        assignee: 'Valderimar C. Monteiro',
-        assistant: 'James',
-      },
-      {
-        section: 'ÁUDIO/VÍDEO & INDICADORES',
-        title: 'Áudio',
-        assignee: 'Wdeyverson M. de Freitas',
-        assistant: 'Áudio e Vídeo',
-      },
-      {
-        section: 'ÁUDIO/VÍDEO & INDICADORES',
-        title: 'Microfone Volante',
-        assignee: 'Reginaldo',
-        assistant: 'Palco e Microfone',
-        description: 'Sandro|Microfone',
-      },
-      {
-        section: 'ÁUDIO/VÍDEO & INDICADORES',
-        title: 'Indicador',
-        assignee: 'Manoel',
-        assistant: 'Interno',
-        description: 'Jesuino|Externo',
-      },
-    ]),
-  },
-  {
-    id: 'preset-7-13-dez',
-    weekLabel: '7–13 de dez. de 2026',
-    chairman: 'Valderimar C. Monteiro',
-    openingPrayer: 'Taylisson Mesquita',
-    closingPrayer: 'Djonata Bertolini',
-    partsJson: JSON.stringify([
-      {
-        section: 'Cabecalho',
-        title: 'quarta-feira, 9 de dezembro de 2026 • EZEQUIEL 4-7',
-        description: 'Cântico 45: A meditação do meu coração',
-        assignee: 'Cântico 126: Não desista, continue forte!',
-      },
-      {
-        section: 'TESOUROS DA PALAVRA DE DEUS',
-        title: '1. O fim chegou para os adoradores de ídolos (10 min)',
-        assignee: 'Wdeyverson M. de Freitas',
-      },
-      {
-        section: 'TESOUROS DA PALAVRA DE DEUS',
-        title: '2. Joias espirituais (10 min)',
-        assignee: 'Anselmo',
-      },
-      {
-        section: 'TESOUROS DA PALAVRA DE DEUS',
-        title: '3. Leitura da Bíblia (4 min) Eze. 7:1-15 (th lição 11)',
-        assignee: 'Edgard',
-      },
-      {
-        section: 'FAÇA SEU MELHOR NO MINISTÉRIO',
-        title: '4. Iniciando conversas (3 min)',
-        description: 'TESTEMUNHO INFORMAL. Elogie a pessoa e inicie uma conversa. (lmd lição 2 ponto 5)',
-        assignee: 'Leila',
-        assistant: 'Izaltina G. Coelho',
-      },
-      {
-        section: 'FAÇA SEU MELHOR NO MINISTÉRIO',
-        title: '5. Cultivando o interesse (4 min)',
-        description: 'DE CASA EM CASA. Deixe uma publicação do Kit de Ensino. (lmd lição 7 ponto 5)',
-        assignee: 'Vangela S. dos Santos',
-        assistant: 'Camila Medeiros',
-      },
-      {
-        section: 'FAÇA SEU MELHOR NO MINISTÉRIO',
-        title: '6. Discurso (5 min)',
-        description: 'Tema: Por que o dinheiro não poderá salvar ninguém no dia da fúria de Jeová? (th lição 13)',
-        assignee: 'Reginaldo',
-      },
-      {
-        section: 'NOSSA VIDA CRISTÃ',
-        title: 'Cântico 58: Procure os amigos da paz',
-        assignee: '',
-      },
-      {
-        section: 'NOSSA VIDA CRISTÃ',
-        title: '7. Realizações da Organização (15 min) Vídeo e consideração.',
-        assignee: 'Taylisson Mesquita',
-      },
-      {
-        section: 'NOSSA VIDA CRISTÃ',
-        title: '8. Estudo bíblico de congregação (30 min)',
-        description: 'wcg cap. 20',
-        assignee: 'Aquiles A. de Oliveira',
-        assistant: 'Júlio César',
-      },
-      {
-        section: 'ÁUDIO/VÍDEO & INDICADORES',
-        title: 'Áudio',
-        assignee: 'Anselmo',
-        assistant: 'Áudio e Vídeo',
-      },
-      {
-        section: 'ÁUDIO/VÍDEO & INDICADORES',
-        title: 'Microfone Volante',
-        assignee: 'James',
-        assistant: 'Palco e Microfone',
-        description: 'Gabriel S. Aguiar|Microfone',
-      },
-      {
-        section: 'ÁUDIO/VÍDEO & INDICADORES',
-        title: 'Indicador',
-        assignee: 'Jesuino',
-        assistant: 'Interno',
-        description: 'Edgard|Externo',
-      },
-    ]),
-  },
-  {
-    id: 'preset-14-20-dez',
-    weekLabel: '14–20 de dez. de 2026',
-    chairman: 'Taylisson Mesquita',
-    openingPrayer: 'Wdeyverson M. de Freitas',
-    closingPrayer: 'Anselmo',
-    partsJson: JSON.stringify([
-      {
-        section: 'Cabecalho',
-        title: 'quarta-feira, 16 de dezembro de 2026 • EZEQUIEL 8-11',
-        description: 'Cântico 50: Minha oração de dedicação',
-        assignee: 'Cântico 134: Os filhos são uma herança de Deus',
-      },
-      {
-        section: 'TESOUROS DA PALAVRA DE DEUS',
-        title: '1. Você está marcado para sobreviver? (10 min)',
-        assignee: 'Djonata Bertolini',
-      },
-      {
-        section: 'TESOUROS DA PALAVRA DE DEUS',
-        title: '2. Joias espirituais (10 min)',
-        assignee: 'Valderimar C. Monteiro',
-      },
-      {
-        section: 'TESOUROS DA PALAVRA DE DEUS',
-        title: '3. Leitura da Bíblia (4 min) Eze. 9:1-11 (th lição 2)',
-        assignee: 'Manoel',
-      },
-      {
-        section: 'FAÇA SEU MELHOR NO MINISTÉRIO',
-        title: '4. Iniciando conversas (3 min)',
-        description: 'DE CASA EM CASA. Mostre empatia ao morador. (lmd lição 3 ponto 3)',
-        assignee: 'Rose Peres',
-        assistant: 'Marta Silva',
-      },
-      {
-        section: 'FAÇA SEU MELHOR NO MINISTÉRIO',
-        title: '5. Cultivando o interesse (4 min)',
-        description: 'TESTEMUNHO PÚBLICO. Convide a pessoa para a reunião. (lmd lição 9 ponto 5)',
-        assignee: 'Camila Medeiros',
-        assistant: 'Léia',
-      },
-      {
-        section: 'FAÇA SEU MELHOR NO MINISTÉRIO',
-        title: '6. Fazendo discípulos (5 min)',
-        description: 'Ajude o estudante a vencer um hábito ruim. (th lição 15)',
-        assignee: 'Sandro',
-        assistant: 'James',
-      },
-      {
-        section: 'NOSSA VIDA CRISTÃ',
-        title: 'Cântico 89: Escute, obedeça e seja abençoado',
-        assignee: '',
-      },
-      {
-        section: 'NOSSA VIDA CRISTÃ',
-        title: '7. Necessidades locais (15 min) Consideração.',
-        assignee: 'Aquiles A. de Oliveira',
-      },
-      {
-        section: 'NOSSA VIDA CRISTÃ',
-        title: '8. Estudo bíblico de congregação (30 min)',
-        description: 'wcg cap. 21',
-        assignee: 'Wdeyverson M. de Freitas',
-        assistant: 'Taylisson Mesquita',
-      },
-      {
-        section: 'ÁUDIO/VÍDEO & INDICADORES',
-        title: 'Áudio',
-        assignee: 'Djonata Bertolini',
-        assistant: 'Áudio e Vídeo',
-      },
-      {
-        section: 'ÁUDIO/VÍDEO & INDICADORES',
-        title: 'Microfone Volante',
-        assignee: 'Júlio César',
-        assistant: 'Palco e Microfone',
-        description: 'Reginaldo|Microfone',
-      },
-      {
-        section: 'ÁUDIO/VÍDEO & INDICADORES',
-        title: 'Indicador',
-        assignee: 'Sandro',
-        assistant: 'Interno',
-        description: 'Manoel|Externo',
-      },
-    ]),
-  },
-  {
-    id: 'preset-21-27-dez',
-    weekLabel: '21–27 de dez. de 2026',
-    chairman: 'Wdeyverson M. de Freitas',
-    openingPrayer: 'Aquiles A. de Oliveira',
-    closingPrayer: 'Taylisson Mesquita',
-    partsJson: JSON.stringify([
-      {
-        section: 'Cabecalho',
-        title: 'quarta-feira, 23 de dezembro de 2026 • EZEQUIEL 12-14',
-        description: 'Cântico 55: Não tenha medo deles!',
-        assignee: 'Cântico 150: Busquem a Deus para serem salvos',
-      },
-      {
-        section: 'TESOUROS DA PALAVRA DE DEUS',
-        title: '1. Cada um será salvo pela sua própria justiça (10 min)',
-        assignee: 'Aquiles A. de Oliveira',
-      },
-      {
-        section: 'TESOUROS DA PALAVRA DE DEUS',
-        title: '2. Joias espirituais (10 min)',
-        assignee: 'Taylisson Mesquita',
-      },
-      {
-        section: 'TESOUROS DA PALAVRA DE DEUS',
-        title: '3. Leitura da Bíblia (4 min) Eze. 14:12-23 (th lição 10)',
-        assignee: 'Reginaldo',
-      },
-      {
-        section: 'FAÇA SEU MELHOR NO MINISTÉRIO',
-        title: '4. Iniciando conversas (3 min)',
-        description: 'DE CASA EM CASA. Use um folheto para iniciar a conversa. (lmd lição 4 ponto 4)',
-        assignee: 'Leila',
-        assistant: 'Izaltina G. Coelho',
-      },
-      {
-        section: 'FAÇA SEU MELHOR NO MINISTÉRIO',
-        title: '5. Cultivando o interesse (4 min)',
-        description: 'TESTEMUNHO INFORMAL. Apresente o curso bíblico interativo. (lmd lição 8 ponto 4)',
-        assignee: 'Camila Medeiros',
-        assistant: 'Vangela S. dos Santos',
-      },
-      {
-        section: 'FAÇA SEU MELHOR NO MINISTÉRIO',
-        title: '6. Discurso (5 min)',
-        description: 'Tema: Imite a fé de Noé, Daniel e Jó. (th lição 12)',
-        assignee: 'Anselmo',
-      },
-      {
-        section: 'NOSSA VIDA CRISTÃ',
-        title: 'Cântico 118: “Dá-nos mais fé”',
-        assignee: '',
-      },
-      {
-        section: 'NOSSA VIDA CRISTÃ',
-        title: '7. Fortaleça sua fé nas promessas de Jeová (15 min) Consideração.',
-        assignee: 'Valderimar C. Monteiro',
-      },
-      {
-        section: 'NOSSA VIDA CRISTÃ',
-        title: '8. Estudo bíblico de congregação (30 min)',
-        description: 'wcg cap. 22',
-        assignee: 'Djonata Bertolini',
-        assistant: 'Gabriel S. Aguiar',
-      },
-      {
-        section: 'ÁUDIO/VÍDEO & INDICADORES',
-        title: 'Áudio',
-        assignee: 'Anselmo',
-        assistant: 'Áudio e Vídeo',
-      },
-      {
-        section: 'ÁUDIO/VÍDEO & INDICADORES',
-        title: 'Microfone Volante',
-        assignee: 'James',
-        assistant: 'Palco e Microfone',
-        description: 'Gabriel S. Aguiar|Microfone',
-      },
-      {
-        section: 'ÁUDIO/VÍDEO & INDICADORES',
-        title: 'Indicador',
-        assignee: 'Jesuino',
-        assistant: 'Interno',
-        description: 'Edgard|Externo',
-      },
-    ]),
-  },
 ];
 
 const HORAS_BASE_POR_DIA: Record<number, number> = {
@@ -843,6 +407,11 @@ function formatNoteDate(rawDate?: string): string {
   return rawDate;
 }
 
+function isDev(user: MemberProfile | null) {
+  if (!user) return false;
+  return user.role.toUpperCase() === 'DESENVOLVEDOR';
+}
+
 function isElderOrDev(user: MemberProfile | null) {
   if (!user) return false;
   const cargo = user.role.toUpperCase();
@@ -864,6 +433,7 @@ function canAccessTerritories(user: MemberProfile | null) {
 function isPioneer(user: MemberProfile | null) {
   if (!user) return false;
   return (
+    isDev(user) ||
     user.role === 'PIONEIRO_REGULAR' ||
     user.role === 'PIONEIRO_AUXILIAR' ||
     (user.monthlyGoal || 0) > 0
@@ -984,11 +554,7 @@ function TerritoryMap({
     const map = mapInstanceRef.current;
     if (!map) return;
 
-    if (modoDesenhoMouse) {
-      map.getContainer().style.cursor = 'crosshair';
-    } else {
-      map.getContainer().style.cursor = '';
-    }
+    map.getContainer().style.cursor = modoDesenhoMouse ? 'crosshair' : '';
 
     const handleMapClick = (e: L.LeafletMouseEvent) => {
       if (!modoDesenhoMouse) return;
@@ -1106,7 +672,10 @@ function TerritoryMap({
 
 export default function App() {
   const [members, setMembers] = useState<MemberProfile[]>([]);
+  const membersRef = useRef<MemberProfile[]>([]);
   const [currentUser, setCurrentUser] = useState<MemberProfile | null>(null);
+  const [manualLogout, setManualLogout] = useState(false);
+
   const [escalas, setEscalas] = useState<AssignmentItem[]>([]);
   const [midweekMeetings, setMidweekMeetings] = useState<MidweekMeetingItem[]>([]);
   const [cleaningSchedules, setCleaningSchedules] = useState<CleaningScheduleItem[]>([]);
@@ -1194,6 +763,10 @@ export default function App() {
   });
   const [creditoInput, setCreditoInput] = useState('');
 
+  const [selectedElderId, setSelectedElderId] = useState<string>(() => {
+    return localStorage.getItem('@horto:selected_elder_id') || '';
+  });
+
   const [showNewAssignmentForm, setShowNewAssignmentForm] = useState(false);
   const [novoCargo, setNovoCargo] = useState('');
   const [novoTemaDiscurso, setNovoTemaDiscurso] = useState('');
@@ -1211,47 +784,6 @@ export default function App() {
   const [mwChairman, setMwChairman] = useState('');
   const [mwOpeningPrayer, setMwOpeningPrayer] = useState('');
   const [mwClosingPrayer, setMwClosingPrayer] = useState('');
-
-  const [mwTreasures1, setMwTreasures1] = useState('1. Uma reação compreensível diante de uma terrível perda (10 min)');
-  const [mwTreasures1Assignee, setMwTreasures1Assignee] = useState('');
-  const [mwTreasures2, setMwTreasures2] = useState('2. Joias espirituais (10 min)');
-  const [mwTreasures2Assignee, setMwTreasures2Assignee] = useState('');
-  const [mwTreasures3, setMwTreasures3] = useState('3. Leitura da Bíblia (4 min) Lam. 1:8-18 (th lição 10)');
-  const [mwTreasures3Assignee, setMwTreasures3Assignee] = useState('');
-
-  const [mwMinistry4, setMwMinistry4] = useState('4. Iniciando conversas (3 min)');
-  const [mwMinistry4Desc, setMwMinistry4Desc] = useState('TESTEMUNHO INFORMAL. Comece uma conversa amigável com uma pessoa...');
-  const [mwMinistry4Assignee, setMwMinistry4Assignee] = useState('');
-  const [mwMinistry4Assistant, setMwMinistry4Assistant] = useState('');
-
-  const [mwMinistry5, setMwMinistry5] = useState('5. Cultivando o interesse (4 min)');
-  const [mwMinistry5Desc, setMwMinistry5Desc] = useState('TESTEMUNHO PÚBLICO. Use um vídeo do Kit de Ensino e ofereça um estudo bíblico.');
-  const [mwMinistry5Assignee, setMwMinistry5Assignee] = useState('');
-  const [mwMinistry5Assistant, setMwMinistry5Assistant] = useState('');
-
-  const [mwMinistry6, setMwMinistry6] = useState('6. O que você diria? (5 min) Consideração.');
-  const [mwMinistry6Desc, setMwMinistry6Desc] = useState('DE CASA EM CASA. Faça um resumo da lmd lição 1 ponto 4b. Mostre a imagem. Depois, pergunte');
-  const [mwMinistry6Assignee, setMwMinistry6Assignee] = useState('');
-  const [mwMinistry6Assistant, setMwMinistry6Assistant] = useState('');
-
-  const [mwLivingSong, setMwLivingSong] = useState('Cântico 90: “Encorajando uns aos outros”');
-  const [mwLiving7, setMwLiving7] = useState('7. Não se esqueça de nossos irmãos e irmãs inativos (15 min) Consideração.');
-  const [mwLiving7Assignee, setMwLiving7Assignee] = useState('');
-  const [mwLiving8, setMwLiving8] = useState('8. Estudo bíblico de congregação (30 min)');
-  const [mwLiving8Desc, setMwLiving8Desc] = useState('wcg cap. 17');
-  const [mwLiving8Assignee, setMwLiving8Assignee] = useState('');
-  const [mwLiving8Assistant, setMwLiving8Assistant] = useState('');
-
-  const [mwAudioName, setMwAudioName] = useState('Anselmo');
-  const [mwAudioRole, setMwAudioRole] = useState('Áudio e Vídeo');
-  const [mwMic1Name, setMwMic1Name] = useState('James');
-  const [mwMic1Role, setMwMic1Role] = useState('Palco e Microfone');
-  const [mwMic2Name, setMwMic2Name] = useState('Gabriel S. Aguiar');
-  const [mwMic2Role, setMwMic2Role] = useState('Microfone');
-  const [mwInd1Name, setMwInd1Name] = useState('Jesuino');
-  const [mwInd1Role, setMwInd1Role] = useState('Interno');
-  const [mwInd2Name, setMwInd2Name] = useState('Edgard');
-  const [mwInd2Role, setMwInd2Role] = useState('Externo');
 
   const [showNewCleaningForm, setShowNewCleaningForm] = useState(false);
   const [cleanWeekLabel, setCleanWeekLabel] = useState('');
@@ -1282,8 +814,16 @@ export default function App() {
   const [estudos, setEstudos] = useState(1);
 
   const [sessions, setSessions] = useState<TimeSession[]>(() => {
-    return JSON.parse(localStorage.getItem('@horto:offline_queue') || '[]');
+    try {
+      return JSON.parse(localStorage.getItem('@horto:offline_queue') || '[]');
+    } catch {
+      return [];
+    }
   });
+
+  useEffect(() => {
+    membersRef.current = members;
+  }, [members]);
 
   const centralizarMapaNoHorto = () => {
     setFocoMapa([...CENTRO_HORTO]);
@@ -1357,30 +897,20 @@ export default function App() {
 
     setSavingNote(true);
     try {
-      if (editingNoteId) {
-        const res = await fetch(`${API_URL}/field-notes/${editingNoteId}`, {
-          method: 'PUT',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(payload),
-        });
-        if (res.ok) {
-          await carregarAnotacoesDoBanco(currentUser.id);
-          setShowNoteForm(false);
-          setEditingNoteId(null);
-          return;
-        }
-      } else {
-        const res = await fetch(`${API_URL}/field-notes`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(payload),
-        });
-        if (res.ok) {
-          await carregarAnotacoesDoBanco(currentUser.id);
-          setShowNoteForm(false);
-          setEditingNoteId(null);
-          return;
-        }
+      const endpoint = editingNoteId
+        ? `${API_URL}/field-notes/${editingNoteId}`
+        : `${API_URL}/field-notes`;
+      const method = editingNoteId ? 'PUT' : 'POST';
+      const res = await fetch(endpoint, {
+        method,
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      if (res.ok) {
+        await carregarAnotacoesDoBanco(currentUser.id);
+        setShowNoteForm(false);
+        setEditingNoteId(null);
+        return;
       }
     } catch {
       // Sem ligação: guarda localmente
@@ -1392,18 +922,9 @@ export default function App() {
       const listaAtual = prev[currentUser.id] || [];
       const listaAtualizada = editingNoteId
         ? listaAtual.map((n) =>
-            n.id === editingNoteId
-              ? { ...n, ...payload, updatedAt: dataAtual }
-              : n
+            n.id === editingNoteId ? { ...n, ...payload, updatedAt: dataAtual } : n
           )
-        : [
-            {
-              id: crypto.randomUUID(),
-              ...payload,
-              updatedAt: dataAtual,
-            },
-            ...listaAtual,
-          ];
+        : [{ id: crypto.randomUUID(), ...payload, updatedAt: dataAtual }, ...listaAtual];
       const proximoMapa = { ...prev, [currentUser.id]: listaAtualizada };
       localStorage.setItem('@horto:field_notes_by_member', JSON.stringify(proximoMapa));
       return proximoMapa;
@@ -1570,7 +1091,7 @@ export default function App() {
   };
 
   const aplicarUtilizador = useCallback(
-    (u: MemberProfile | null) => {
+    (u: MemberProfile | null, allList?: MemberProfile[]) => {
       setCurrentUser(u);
       setMemberToDeleteId(null);
       setDeletePassword('');
@@ -1578,9 +1099,19 @@ export default function App() {
       setCreditoInput('');
       setShowNoteForm(false);
       setEditingNoteId(null);
+
       if (u) {
+        setManualLogout(false);
         localStorage.setItem('@horto:current_user_id', u.id);
-        carregarAnotacoesDoBanco(u.id);
+        void carregarAnotacoesDoBanco(u.id);
+
+        const baseLista = allList || membersRef.current;
+        const ancioes = baseLista.filter((m) =>
+          ['ANCIAO', 'DESENVOLVEDOR', 'ADMIN'].includes(m.role.toUpperCase())
+        );
+        const salvoLocal = localStorage.getItem('@horto:selected_elder_id');
+        setSelectedElderId(u.assignedElderId || salvoLocal || ancioes[0]?.id || '');
+
         if (!canMemberUseTimer(u)) {
           setIsRunning(false);
           setElapsedSeconds(0);
@@ -1590,6 +1121,8 @@ export default function App() {
         setIsRunning(estado.running);
         setElapsedSeconds(estado.seconds);
       } else {
+        setManualLogout(true);
+        localStorage.removeItem('@horto:current_user_id');
         setIsRunning(false);
         setElapsedSeconds(0);
       }
@@ -1597,53 +1130,51 @@ export default function App() {
     [carregarAnotacoesDoBanco]
   );
 
-  const carregarDadosDoBanco = useCallback(async () => {
-    try {
-      const [resMembers, resAssignments, resMidweek, resCleaning] = await Promise.all([
-        fetch(`${API_URL}/members`),
-        fetch(`${API_URL}/assignments`),
-        fetch(`${API_URL}/midweek-meetings`),
-        fetch(`${API_URL}/cleaning-schedules`),
-      ]);
+  const carregarDadosDoBanco = useCallback(
+    async (ignorarSelecaoAutomatica = false) => {
+      try {
+        const [resMembers, resAssignments, resMidweek, resCleaning] = await Promise.all([
+          fetch(`${API_URL}/members`),
+          fetch(`${API_URL}/assignments`),
+          fetch(`${API_URL}/midweek-meetings`),
+          fetch(`${API_URL}/cleaning-schedules`),
+        ]);
 
-      if (resMembers.ok && resAssignments.ok) {
-        const listaMembros: MemberProfile[] = await resMembers.json();
-        const listaEscalas: AssignmentItem[] = await resAssignments.json();
+        if (resMembers.ok && resAssignments.ok) {
+          const listaMembros: MemberProfile[] = await resMembers.json();
+          const listaEscalas: AssignmentItem[] = await resAssignments.json();
 
-        setMembers(listaMembros);
-        setEscalas(listaEscalas);
+          setMembers(listaMembros);
+          setEscalas(listaEscalas);
 
-        if (resMidweek.ok) {
-          setMidweekMeetings(await resMidweek.json());
+          if (resMidweek.ok) setMidweekMeetings(await resMidweek.json());
+          if (resCleaning.ok) setCleaningSchedules(await resCleaning.json());
+
+          setMembroDesignadoId((prev) => prev || listaMembros[0]?.id || '');
+
+          if (!ignorarSelecaoAutomatica) {
+            const savedUserId = localStorage.getItem('@horto:current_user_id');
+            const encontrado = savedUserId
+              ? listaMembros.find((m) => m.id === savedUserId)
+              : listaMembros.find((m) => m.name === 'Taylyson') || listaMembros[0];
+
+            if (encontrado) {
+              aplicarUtilizador(encontrado, listaMembros);
+            }
+          }
         }
-        if (resCleaning.ok) {
-          setCleaningSchedules(await resCleaning.json());
-        }
-
-        if (listaMembros.length > 0 && !membroDesignadoId) {
-          setMembroDesignadoId(listaMembros[0].id);
-        }
-
-        const savedUserId = localStorage.getItem('@horto:current_user_id');
-        const encontrado =
-          listaMembros.find((m) => m.id === savedUserId) ||
-          listaMembros.find((m) => m.name === 'Taylyson') ||
-          listaMembros[0];
-
-        if (encontrado) {
-          aplicarUtilizador(encontrado);
-        }
+      } catch (err) {
+        console.warn('Modo Offline: a usar cache local.', err);
+      } finally {
+        setLoadingDb(false);
       }
-    } catch (err) {
-      console.warn('Modo Offline: a usar cache local.', err);
-    } finally {
-      setLoadingDb(false);
-    }
-  }, [aplicarUtilizador, membroDesignadoId]);
+    },
+    [aplicarUtilizador]
+  );
 
   useEffect(() => {
     const timer = setTimeout(() => {
-      carregarDadosDoBanco();
+      void carregarDadosDoBanco(false);
     }, 0);
     return () => clearTimeout(timer);
   }, [carregarDadosDoBanco]);
@@ -1651,7 +1182,7 @@ export default function App() {
   useEffect(() => {
     const handleOnline = () => {
       setIsOnline(true);
-      carregarDadosDoBanco();
+      void carregarDadosDoBanco(manualLogout);
     };
     const handleOffline = () => setIsOnline(false);
     window.addEventListener('online', handleOnline);
@@ -1660,22 +1191,36 @@ export default function App() {
       window.removeEventListener('online', handleOnline);
       window.removeEventListener('offline', handleOffline);
     };
-  }, [carregarDadosDoBanco]);
+  }, [carregarDadosDoBanco, manualLogout]);
 
   const podeVerTerritorios = canAccessTerritories(currentUser);
   const abaEfetiva: Tab =
     currentUser && !podeVerTerritorios && activeTab === 'territorios' ? 'inicio' : activeTab;
 
+  const ehDesenvolvedor = isDev(currentUser);
   const ehPioneiro = isPioneer(currentUser);
+  const ehPublicadorComum = currentUser?.role.toUpperCase() === 'PUBLICADOR';
   const participouPregacao = currentUser
     ? Boolean(participouPregacaoPorMembro[currentUser.id])
     : false;
   const podeAtivarCronometro = canMemberUseTimer(currentUser);
-  const podeVerTodasHoras = Boolean(currentUser && (currentUser.canViewAllHours || isElderOrDev(currentUser)));
-  const podeEnviarDesignacoes = Boolean(currentUser && (currentUser.canAssignParts || isElderOrDev(currentUser)));
+  const podeVerTodasHoras = Boolean(
+    currentUser &&
+      !ehPublicadorComum &&
+      (currentUser.canViewAllHours || isElderOrDev(currentUser))
+  );
+  const podeEnviarDesignacoes = Boolean(
+    currentUser && (currentUser.canAssignParts || isElderOrDev(currentUser))
+  );
   const podeGerirPermissoes = isElderOrDev(currentUser);
   const podeVerMyService = Boolean(
-    ehPioneiro && currentUser && (isElderOrDev(currentUser) || myServiceUnlockedIds.includes(currentUser.id))
+    ehPioneiro &&
+      currentUser &&
+      (isElderOrDev(currentUser) || myServiceUnlockedIds.includes(currentUser.id))
+  );
+
+  const ancioesDisponiveis = members.filter((m) =>
+    ['ANCIAO', 'DESENVOLVEDOR', 'ADMIN'].includes(m.role.toUpperCase())
   );
 
   const alternarParticipacaoPregacao = (valor: boolean) => {
@@ -1806,16 +1351,14 @@ export default function App() {
 
   const removerSessaoGravada = async (sessionId: string) => {
     try {
-      const res = await fetch(`${API_URL}/timelogs/${sessionId}`, {
-        method: 'DELETE',
-      });
+      const res = await fetch(`${API_URL}/timelogs/${sessionId}`, { method: 'DELETE' });
       if (res.ok) {
         const data = await res.json();
         if (data.error) {
           alert(`⚠️ ${data.error}`);
           return;
         }
-        await carregarDadosDoBanco();
+        await carregarDadosDoBanco(true);
       }
     } catch {
       alert('Erro ao remover sessão do banco.');
@@ -1871,12 +1414,12 @@ export default function App() {
         );
         setSessions(filaAtualizada);
         localStorage.setItem('@horto:offline_queue', JSON.stringify(filaAtualizada));
-        await carregarDadosDoBanco();
+        await carregarDadosDoBanco(false);
         alert(`✅ Sessão de ${currentUser.name} gravada no banco PostgreSQL (Neon)!`);
         return;
       }
     } catch {
-      // Sem ligação, mantém guardado localmente
+      // Sem ligação
     }
 
     alert(`⚡ Modo Offline: Sessão guardada no aparelho de ${currentUser.name}!`);
@@ -1884,12 +1427,8 @@ export default function App() {
 
   const confirmarEscalaNoBanco = async (escalaId: string) => {
     try {
-      const res = await fetch(`${API_URL}/assignments/${escalaId}/confirm`, {
-        method: 'POST',
-      });
-      if (res.ok) {
-        await carregarDadosDoBanco();
-      }
+      const res = await fetch(`${API_URL}/assignments/${escalaId}/confirm`, { method: 'POST' });
+      if (res.ok) await carregarDadosDoBanco(false);
     } catch {
       alert('Erro ao confirmar presença na escala.');
     }
@@ -1898,12 +1437,8 @@ export default function App() {
   const removerEscalaNoBanco = async (escalaId: string) => {
     if (!podeEnviarDesignacoes) return;
     try {
-      const res = await fetch(`${API_URL}/assignments/${escalaId}`, {
-        method: 'DELETE',
-      });
-      if (res.ok) {
-        await carregarDadosDoBanco();
-      }
+      const res = await fetch(`${API_URL}/assignments/${escalaId}`, { method: 'DELETE' });
+      if (res.ok) await carregarDadosDoBanco(false);
     } catch {
       alert('Erro ao remover designação.');
     }
@@ -1932,7 +1467,7 @@ export default function App() {
         setNovoTemaDiscurso('');
         setNovaDataEscala('');
         setShowNewAssignmentForm(false);
-        await carregarDadosDoBanco();
+        await carregarDadosDoBanco(false);
         alert('📅 Nova designação / parte gravada no PostgreSQL!');
       }
     } catch {
@@ -1943,25 +1478,10 @@ export default function App() {
   const abrirEdicaoReuniaoMeioSemana = (reuniao: MidweekMeetingItem) => {
     const partes = parseParts(reuniao.partsJson);
     const cab = partes.find((p) => p.section === 'Cabecalho');
-    const tes = partes.filter((p) => p.section === 'TESOUROS DA PALAVRA DE DEUS');
-    const min = partes.filter((p) => p.section === 'FAÇA SEU MELHOR NO MINISTÉRIO');
-    const vid = partes.filter((p) => p.section === 'NOSSA VIDA CRISTÃ');
-    const aud = partes.filter((p) => p.section === 'ÁUDIO/VÍDEO & INDICADORES');
-
     const tituloCab = cab?.title || '';
     const [diaParte, leituraParte] = tituloCab.includes(' • ')
       ? tituloCab.split(' • ')
       : [tituloCab, ''];
-
-    const cantVida = vid.find((v) => !v.assignee);
-    const partesVidaNumeradas = vid.filter((v) => Boolean(v.assignee));
-
-    const itemAudio = aud.find((a) => a.title === 'Áudio') || aud[0];
-    const itemMic = aud.find((a) => a.title === 'Microfone Volante') || aud[1];
-    const itemInd = aud.find((a) => a.title === 'Indicador') || aud[2];
-
-    const [mic2Nome, mic2Func] = (itemMic?.description || '|').split('|');
-    const [ind2Nome, ind2Func] = (itemInd?.description || '|').split('|');
 
     setEditingMidweekId(reuniao.id.startsWith('preset-') ? null : reuniao.id);
     setMwWeekLabel(reuniao.weekLabel);
@@ -1972,54 +1492,18 @@ export default function App() {
     setMwChairman(reuniao.chairman);
     setMwOpeningPrayer(reuniao.openingPrayer);
     setMwClosingPrayer(reuniao.closingPrayer);
-
-    setMwTreasures1(tes[0]?.title || '1. Tesouros da Palavra de Deus (10 min)');
-    setMwTreasures1Assignee(tes[0]?.assignee || '');
-    setMwTreasures2(tes[1]?.title || '2. Joias espirituais (10 min)');
-    setMwTreasures2Assignee(tes[1]?.assignee || '');
-    setMwTreasures3(tes[2]?.title || '3. Leitura da Bíblia (4 min)');
-    setMwTreasures3Assignee(tes[2]?.assignee || '');
-
-    setMwMinistry4(min[0]?.title || '4. Iniciando conversas (3 min)');
-    setMwMinistry4Desc(min[0]?.description || '');
-    setMwMinistry4Assignee(min[0]?.assignee || '');
-    setMwMinistry4Assistant(min[0]?.assistant || '');
-
-    setMwMinistry5(min[1]?.title || '5. Cultivando o interesse (4 min)');
-    setMwMinistry5Desc(min[1]?.description || '');
-    setMwMinistry5Assignee(min[1]?.assignee || '');
-    setMwMinistry5Assistant(min[1]?.assistant || '');
-
-    setMwMinistry6(min[2]?.title || '6. Discurso (5 min)');
-    setMwMinistry6Desc(min[2]?.description || '');
-    setMwMinistry6Assignee(min[2]?.assignee || '');
-    setMwMinistry6Assistant(min[2]?.assistant || '');
-
-    setMwLivingSong(cantVida?.title || 'Cântico 109: Mostre amor de coração');
-    setMwLiving7(partesVidaNumeradas[0]?.title || '7. Consideração (15 min)');
-    setMwLiving7Assignee(partesVidaNumeradas[0]?.assignee || '');
-    setMwLiving8(partesVidaNumeradas[1]?.title || '8. Estudo bíblico de congregação (30 min)');
-    setMwLiving8Desc(partesVidaNumeradas[1]?.description || '');
-    setMwLiving8Assignee(partesVidaNumeradas[1]?.assignee || '');
-    setMwLiving8Assistant(partesVidaNumeradas[1]?.assistant || '');
-
-    setMwAudioName(itemAudio?.assignee || 'Anselmo');
-    setMwAudioRole(itemAudio?.assistant || 'Áudio e Vídeo');
-    setMwMic1Name(itemMic?.assignee || 'James');
-    setMwMic1Role(itemMic?.assistant || 'Palco e Microfone');
-    setMwMic2Name(mic2Nome || 'Gabriel S. Aguiar');
-    setMwMic2Role(mic2Func || 'Microfone');
-    setMwInd1Name(itemInd?.assignee || 'Jesuino');
-    setMwInd1Role(itemInd?.assistant || 'Interno');
-    setMwInd2Name(ind2Nome || 'Edgard');
-    setMwInd2Role(ind2Func || 'Externo');
-
     setShowNewMidweekForm(true);
   };
 
   const salvarReuniaoMeioSemana = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!podeEnviarDesignacoes || !mwWeekLabel.trim() || !mwChairman.trim()) return;
+
+    const baseAtual = editingMidweekId
+      ? midweekMeetings.find((m) => m.id === editingMidweekId)
+      : semanaSelecionada;
+    const partesAnteriores = baseAtual ? parseParts(baseAtual.partsJson) : [];
+    const partesSemCab = partesAnteriores.filter((p) => p.section !== 'Cabecalho');
 
     const parts: MidweekPart[] = [
       {
@@ -2030,79 +1514,7 @@ export default function App() {
         description: mwOpeningSong.trim(),
         assignee: mwClosingSong.trim(),
       },
-      {
-        section: 'TESOUROS DA PALAVRA DE DEUS',
-        title: mwTreasures1.trim(),
-        assignee: mwTreasures1Assignee.trim() || mwChairman.trim(),
-      },
-      {
-        section: 'TESOUROS DA PALAVRA DE DEUS',
-        title: mwTreasures2.trim(),
-        assignee: mwTreasures2Assignee.trim() || mwChairman.trim(),
-      },
-      {
-        section: 'TESOUROS DA PALAVRA DE DEUS',
-        title: mwTreasures3.trim(),
-        assignee: mwTreasures3Assignee.trim() || 'A designar',
-      },
-      {
-        section: 'FAÇA SEU MELHOR NO MINISTÉRIO',
-        title: mwMinistry4.trim(),
-        description: mwMinistry4Desc.trim(),
-        assignee: mwMinistry4Assignee.trim() || 'A designar',
-        assistant: mwMinistry4Assistant.trim() || undefined,
-      },
-      {
-        section: 'FAÇA SEU MELHOR NO MINISTÉRIO',
-        title: mwMinistry5.trim(),
-        description: mwMinistry5Desc.trim(),
-        assignee: mwMinistry5Assignee.trim() || 'A designar',
-        assistant: mwMinistry5Assistant.trim() || undefined,
-      },
-      {
-        section: 'FAÇA SEU MELHOR NO MINISTÉRIO',
-        title: mwMinistry6.trim(),
-        description: mwMinistry6Desc.trim(),
-        assignee: mwMinistry6Assignee.trim() || 'A designar',
-        assistant: mwMinistry6Assistant.trim() || undefined,
-      },
-      {
-        section: 'NOSSA VIDA CRISTÃ',
-        title: mwLivingSong.trim(),
-        assignee: '',
-      },
-      {
-        section: 'NOSSA VIDA CRISTÃ',
-        title: mwLiving7.trim(),
-        assignee: mwLiving7Assignee.trim() || mwChairman.trim(),
-      },
-      {
-        section: 'NOSSA VIDA CRISTÃ',
-        title: mwLiving8.trim(),
-        description: mwLiving8Desc.trim(),
-        assignee: mwLiving8Assignee.trim() || mwChairman.trim(),
-        assistant: mwLiving8Assistant.trim() || undefined,
-      },
-      {
-        section: 'ÁUDIO/VÍDEO & INDICADORES',
-        title: 'Áudio',
-        assignee: mwAudioName.trim(),
-        assistant: mwAudioRole.trim(),
-      },
-      {
-        section: 'ÁUDIO/VÍDEO & INDICADORES',
-        title: 'Microfone Volante',
-        assignee: mwMic1Name.trim(),
-        assistant: mwMic1Role.trim(),
-        description: mwMic2Name.trim() ? `${mwMic2Name.trim()}|${mwMic2Role.trim()}` : '',
-      },
-      {
-        section: 'ÁUDIO/VÍDEO & INDICADORES',
-        title: 'Indicador',
-        assignee: mwInd1Name.trim(),
-        assistant: mwInd1Role.trim(),
-        description: mwInd2Name.trim() ? `${mwInd2Name.trim()}|${mwInd2Role.trim()}` : '',
-      },
+      ...partesSemCab,
     ];
 
     try {
@@ -2128,12 +1540,8 @@ export default function App() {
       if (res.ok) {
         setShowNewMidweekForm(false);
         setEditingMidweekId(null);
-        await carregarDadosDoBanco();
-        alert(
-          isEditing
-            ? '✏️ Reunião do meio de semana atualizada no PostgreSQL!'
-            : '📖 Programação do meio de semana salva no PostgreSQL!'
-        );
+        await carregarDadosDoBanco(false);
+        alert('📖 Programação do meio de semana salva no PostgreSQL!');
       }
     } catch {
       alert('Erro ao salvar reunião do meio de semana.');
@@ -2144,9 +1552,7 @@ export default function App() {
     if (!podeEnviarDesignacoes) return;
     try {
       const res = await fetch(`${API_URL}/midweek-meetings/${id}`, { method: 'DELETE' });
-      if (res.ok) {
-        await carregarDadosDoBanco();
-      }
+      if (res.ok) await carregarDadosDoBanco(false);
     } catch {
       alert('Erro ao remover programação do meio de semana.');
     }
@@ -2172,7 +1578,7 @@ export default function App() {
         setCleanWeekLabel('');
         setCleanNotes('');
         setShowNewCleaningForm(false);
-        await carregarDadosDoBanco();
+        await carregarDadosDoBanco(false);
         alert('🧹 Escala de limpeza salva no PostgreSQL!');
       }
     } catch {
@@ -2184,9 +1590,7 @@ export default function App() {
     if (!podeEnviarDesignacoes) return;
     try {
       const res = await fetch(`${API_URL}/cleaning-schedules/${id}`, { method: 'DELETE' });
-      if (res.ok) {
-        await carregarDadosDoBanco();
-      }
+      if (res.ok) await carregarDadosDoBanco(false);
     } catch {
       alert('Erro ao remover escala de limpeza.');
     }
@@ -2219,7 +1623,7 @@ export default function App() {
           alert(`⚠️ ${data.error}`);
           return;
         }
-        await carregarDadosDoBanco();
+        await carregarDadosDoBanco(false);
       }
     } catch {
       alert('Erro ao atualizar permissão no banco.');
@@ -2256,7 +1660,7 @@ export default function App() {
 
       setMemberToDeleteId(null);
       setDeletePassword('');
-      await carregarDadosDoBanco();
+      await carregarDadosDoBanco(false);
       alert(`🗑️ Membro "${data.removedName || targetMember.name}" removido do PostgreSQL.`);
     } catch {
       alert('Erro de conexão ao tentar remover o membro.');
@@ -2267,6 +1671,7 @@ export default function App() {
 
   const enviarRelatorioMensalNoBanco = async (horasTotais: number) => {
     if (!currentUser) return;
+    const elderIdEscolhido = selectedElderId || ancioesDisponiveis[0]?.id || undefined;
     const obsFinal =
       observacoesRelatorio.trim() ||
       (!ehPioneiro
@@ -2284,12 +1689,15 @@ export default function App() {
           revisitas,
           estudos,
           observacoes: obsFinal,
+          elderId: elderIdEscolhido,
         }),
       });
 
       if (res.ok) {
-        await carregarDadosDoBanco();
-        alert(`📊 Relatório de Novembro/2026 de ${currentUser.name} enviado ao Secretário e salvo no PostgreSQL!`);
+        await carregarDadosDoBanco(false);
+        alert(
+          `📊 Relatório de ${MES_ATUAL} de ${currentUser.name} salvo no PostgreSQL e agendado para envio automático todo dia 1!`
+        );
       }
     } catch {
       alert('Sem conexão para enviar o relatório no momento.');
@@ -2317,7 +1725,7 @@ export default function App() {
 
       if (res.ok) {
         const criado: MemberProfile = await res.json();
-        await carregarDadosDoBanco();
+        await carregarDadosDoBanco(true);
         aplicarUtilizador(criado);
         setShowNewMemberForm(false);
         setNewName('');
@@ -2346,7 +1754,8 @@ export default function App() {
             🌿
           </div>
           <h1 className="text-xl font-extrabold text-center uppercase tracking-wider">
-            Horto Florestal <span className="text-xs bg-[#8FA38B] text-[#121A13] px-1.5 py-0.5 rounded">APP</span>
+            Horto Florestal{' '}
+            <span className="text-xs bg-[#8FA38B] text-[#121A13] px-1.5 py-0.5 rounded">APP</span>
           </h1>
           <p className="text-xs text-center text-[#A5B8A3] mt-1 mb-5">
             {loadingDb ? 'A ligar ao PostgreSQL...' : 'Escolha o seu nome ou registe-se na congregação:'}
@@ -2358,6 +1767,7 @@ export default function App() {
                 {members.map((u) => (
                   <button
                     key={u.id}
+                    type="button"
                     onClick={() => selecionarUsuario(u)}
                     className="w-full p-3.5 rounded-xl bg-[#233325] hover:bg-[#2F4432] border border-[#3A523D] flex justify-between items-center text-left transition cursor-pointer"
                   >
@@ -2373,6 +1783,7 @@ export default function App() {
               </div>
 
               <button
+                type="button"
                 onClick={() => setShowNewMemberForm(true)}
                 className="mt-4 w-full py-3 rounded-xl font-bold text-xs uppercase bg-[#466044] hover:bg-[#537150] text-white cursor-pointer"
               >
@@ -2510,6 +1921,9 @@ export default function App() {
   };
 
   const meuRelatorioMes = (currentUser.monthlyReports || []).find((r) => r.monthYear === MES_ATUAL);
+  const limpezaDoMeuGrupo = cleaningSchedules.filter(
+    (c) => c.groupName.trim().toLowerCase() === currentUser.serviceGroup.trim().toLowerCase()
+  );
 
   const listaSemanasDisponiveis = (() => {
     const porChaveBanco = new Map<string, MidweekMeetingItem>();
@@ -2525,19 +1939,14 @@ export default function App() {
         usadas.add(doBanco.id);
         const partesBanco = parseParts(doBanco.partsJson);
         if (partesBanco.length > 0) {
-          return {
-            ...doBanco,
-            weekLabel: padrao.weekLabel,
-          };
+          return { ...doBanco, weekLabel: padrao.weekLabel };
         }
       }
       return padrao;
     });
 
     midweekMeetings.forEach((m) => {
-      if (!usadas.has(m.id)) {
-        resultado.push(m);
-      }
+      if (!usadas.has(m.id)) resultado.push(m);
     });
 
     return resultado;
@@ -2555,34 +1964,7 @@ export default function App() {
     (p) => p.section === 'ÁUDIO/VÍDEO & INDICADORES'
   );
 
-  const listaAudioIndicadores: MidweekPart[] =
-    partesAudioIndicadores.length > 0
-      ? partesAudioIndicadores
-      : [
-          {
-            section: 'ÁUDIO/VÍDEO & INDICADORES',
-            title: 'Áudio',
-            assignee: 'Anselmo',
-            assistant: 'Áudio e Vídeo',
-          },
-          {
-            section: 'ÁUDIO/VÍDEO & INDICADORES',
-            title: 'Microfone Volante',
-            assignee: 'James',
-            assistant: 'Palco e Microfone',
-            description: 'Gabriel S. Aguiar|Microfone',
-          },
-          {
-            section: 'ÁUDIO/VÍDEO & INDICADORES',
-            title: 'Indicador',
-            assignee: 'Jesuino',
-            assistant: 'Interno',
-            description: 'Edgard|Externo',
-          },
-        ];
-
-  const canticoFinalTexto =
-    parteCabecalho?.assignee || 'Cântico 74: A canção do Reino';
+  const canticoFinalTexto = parteCabecalho?.assignee || 'Cântico 74: A canção do Reino';
 
   const escolherSemanaNoModal = (idx: number) => {
     setShowWeekModal(false);
@@ -2604,6 +1986,7 @@ export default function App() {
         <div>
           <div className="flex justify-between items-center mb-4">
             <button
+              type="button"
               onClick={() => setDarkMode(!darkMode)}
               className="p-1.5 px-3 rounded-full bg-[#1E2B20] border border-[#3A4D3C] text-xs font-medium cursor-pointer text-white"
             >
@@ -2622,6 +2005,7 @@ export default function App() {
               </span>
 
               <button
+                type="button"
                 onClick={() => aplicarUtilizador(null)}
                 className="px-2.5 py-1 rounded-full text-[11px] font-bold bg-[#2C3E2E] border border-[#4A634C] text-[#EAECE9] cursor-pointer"
               >
@@ -2636,10 +2020,17 @@ export default function App() {
             </div>
             <div>
               <h1 className="text-lg font-extrabold tracking-wider uppercase leading-tight">
-                Horto Florestal <span className="text-[10px] bg-[#8FA38B] text-[#121A13] px-1.5 py-0.5 rounded">APP</span>
+                Horto Florestal{' '}
+                <span className="text-[10px] bg-[#8FA38B] text-[#121A13] px-1.5 py-0.5 rounded">APP</span>
               </h1>
               <p className="text-sm text-[#A5B8A3]">
-                Olá, <strong className="text-white">{currentUser.name}</strong>! • <span className="text-xs">{currentUser.role.replace('_', ' ')}</span>
+                Olá, <strong className="text-white">{currentUser.name}</strong>! •{' '}
+                <span className="text-xs">{currentUser.role.replace('_', ' ')}</span>
+                {ehDesenvolvedor && (
+                  <span className="ml-1.5 text-[10px] font-bold uppercase px-1.5 py-0.5 rounded bg-emerald-950 text-emerald-300 border border-emerald-700">
+                    Acesso Total
+                  </span>
+                )}
               </p>
             </div>
           </div>
@@ -2670,7 +2061,7 @@ export default function App() {
                   <div className="flex items-center justify-between px-1">
                     <div>
                       <span className="text-[10px] uppercase tracking-widest text-[#8FA38B] font-bold block">
-                        Novembro 2026 • Hourglass
+                        {MES_ATUAL} • Hourglass
                       </span>
                       <span className="text-xs font-semibold text-white">
                         {podeAtivarCronometro
@@ -2693,7 +2084,7 @@ export default function App() {
 
                   <div className={`rounded-3xl p-6 text-center shadow-xl border ${cardStyle}`}>
                     <div
-                      className={`w-48 h-48 mx-auto rounded-full border-[10px] flex flex-col items-center justify-center mb-5 transition ${
+                      className={`w-48 h-48 mx-auto rounded-full border-8 flex flex-col items-center justify-center mb-5 transition ${
                         podeAtivarCronometro
                           ? isRunning
                             ? 'border-emerald-500 shadow-[0_0_24px_rgba(34,197,94,0.22)]'
@@ -2716,12 +2107,14 @@ export default function App() {
                       <div className="space-y-2">
                         <div className="grid grid-cols-2 gap-3">
                           <button
+                            type="button"
                             onClick={alternarCronometro}
                             className="py-3 px-4 rounded-xl font-bold uppercase text-xs tracking-wider bg-[#466044] hover:bg-[#537150] text-white cursor-pointer"
                           >
                             {isRunning ? '⏸ Pausar' : '▶ Iniciar'}
                           </button>
                           <button
+                            type="button"
                             onClick={finalizarSessao}
                             disabled={elapsedSeconds === 0}
                             className="py-3 px-4 rounded-xl font-bold uppercase text-xs tracking-wider bg-[#EAECE9] text-[#1A261C] disabled:opacity-40 cursor-pointer"
@@ -2817,7 +2210,9 @@ export default function App() {
                     Aba Dedicada de Campo
                   </span>
                   <strong className="text-xs text-white">
-                    Calendário • Créditos ({creditosDoMes}h) • {anotacoesDoMembro.length} Anotações
+                    {ehPioneiro
+                      ? `Calendário • Créditos (${creditosDoMes}h) • ${anotacoesDoMembro.length} Anotações`
+                      : `Revisitas • Estudos • ${anotacoesDoMembro.length} Anotações`}
                   </strong>
                 </div>
                 <span className="text-xs font-bold text-emerald-300">Abrir →</span>
@@ -2847,19 +2242,23 @@ export default function App() {
                     <div className="p-2.5 rounded-xl bg-[#121A13]/50 border border-[#2F4231]">
                       <span className="text-[10px] opacity-75 block">Faltam no Mês</span>
                       <strong className="text-sm text-amber-300">{faltamNoMes}h</strong>
-                      <span className="text-[10px] opacity-70 block">Feitas: {horasComCreditos}h / {metaMensal}h</span>
+                      <span className="text-[10px] opacity-70 block">
+                        Feitas: {horasComCreditos}h / {metaMensal}h
+                      </span>
                     </div>
                     <div className="p-2.5 rounded-xl bg-[#121A13]/50 border border-[#2F4231]">
                       <span className="text-[10px] opacity-75 block">Faltam no Ano</span>
                       <strong className="text-sm text-emerald-300">{faltamNoAno}h</strong>
-                      <span className="text-[10px] opacity-70 block">Feitas: {horasAnoAcumuladas}h / {metaAnual}h</span>
+                      <span className="text-[10px] opacity-70 block">
+                        Feitas: {horasAnoAcumuladas}h / {metaAnual}h
+                      </span>
                     </div>
                   </div>
 
                   <div>
                     <div className="flex justify-between items-center text-[11px] mb-2">
-                      <span className="font-bold">Calendário • Novembro 2026</span>
-                      <span className="text-[#8FA38B]">Dia {diaSelecionadoCalendario}/11</span>
+                      <span className="font-bold">Calendário • {MES_ATUAL}</span>
+                      <span className="text-[#8FA38B]">Dia {diaSelecionadoCalendario}</span>
                     </div>
 
                     <div className="grid grid-cols-7 gap-1 text-center text-[10px]">
@@ -2871,6 +2270,7 @@ export default function App() {
                         return (
                           <button
                             key={dia}
+                            type="button"
                             onClick={() => setDiaSelecionadoCalendario(dia)}
                             className={`py-1 px-0.5 rounded-lg font-semibold transition cursor-pointer flex flex-col items-center leading-tight ${
                               selecionado
@@ -2892,7 +2292,7 @@ export default function App() {
                     <div className="text-[11px] opacity-90 mt-2 bg-[#121A13]/50 border border-[#2F4231] px-3 py-2 rounded-xl flex justify-between items-center gap-2">
                       <div>
                         <strong className="block text-white">
-                          Dia {diaSelecionadoCalendario}/11 • {infoDiaSelecionado.horas}h marcadas
+                          Dia {diaSelecionadoCalendario} • {infoDiaSelecionado.horas}h marcadas
                         </strong>
                         <span className="text-[10px] opacity-75">
                           Toque para ajustar ou remover as horas deste dia
@@ -2919,7 +2319,7 @@ export default function App() {
                       <input
                         type="text"
                         inputMode="decimal"
-                        placeholder={`Horas no dia ${diaSelecionadoCalendario}/11 (ex: 1 ou 1.5)`}
+                        placeholder={`Horas no dia ${diaSelecionadoCalendario} (ex: 1 ou 1.5)`}
                         value={horasDiaInput}
                         onChange={(e) => setHorasDiaInput(e.target.value)}
                         className="flex-1 px-2.5 py-1.5 rounded-lg bg-[#121A13] border border-[#3A523D] text-white text-xs"
@@ -2942,9 +2342,7 @@ export default function App() {
                       <span className="text-[10px] uppercase tracking-widest text-sky-400 font-extrabold block">
                         Créditos de Horas • Mês Atual
                       </span>
-                      <strong className="text-sm text-white">
-                        {creditosDoMes}h de crédito
-                      </strong>
+                      <strong className="text-sm text-white">{creditosDoMes}h de crédito</strong>
                     </div>
 
                     {creditosDoMes > 0 && (
@@ -2959,7 +2357,8 @@ export default function App() {
                   </div>
 
                   <p className="text-[11px] opacity-80">
-                    Total com créditos: <strong className="text-emerald-300">{horasComCreditos}h</strong> (Horas: {horasSalvas}h + Créditos: {creditosDoMes}h)
+                    Total com créditos: <strong className="text-emerald-300">{horasComCreditos}h</strong>{' '}
+                    (Horas: {horasSalvas}h + Créditos: {creditosDoMes}h)
                   </p>
 
                   <form onSubmit={salvarCreditoHoras} className="flex gap-1.5">
@@ -2986,12 +2385,14 @@ export default function App() {
                   <span className="text-xs font-semibold">Revisitas: {revisitas}</span>
                   <div className="flex gap-1">
                     <button
+                      type="button"
                       onClick={() => setRevisitas(Math.max(0, revisitas - 1))}
                       className="w-7 h-7 rounded-lg bg-[#253526] text-white font-bold cursor-pointer"
                     >
                       -
                     </button>
                     <button
+                      type="button"
                       onClick={() => setRevisitas(revisitas + 1)}
                       className="w-7 h-7 rounded-lg bg-[#466044] text-white font-bold cursor-pointer"
                     >
@@ -3004,12 +2405,14 @@ export default function App() {
                   <span className="text-xs font-semibold">Estudos: {estudos}</span>
                   <div className="flex gap-1">
                     <button
+                      type="button"
                       onClick={() => setEstudos(Math.max(0, estudos - 1))}
                       className="w-7 h-7 rounded-lg bg-[#253526] text-white font-bold cursor-pointer"
                     >
                       -
                     </button>
                     <button
+                      type="button"
                       onClick={() => setEstudos(estudos + 1)}
                       className="w-7 h-7 rounded-lg bg-[#466044] text-white font-bold cursor-pointer"
                     >
@@ -3324,8 +2727,8 @@ export default function App() {
                 <form onSubmit={salvarReuniaoMeioSemana} className={`rounded-2xl p-4 border space-y-2.5 text-xs ${cardStyle}`}>
                   <h3 className="font-bold text-sm text-emerald-400">
                     {editingMidweekId
-                      ? `Editar Partes • ${mwWeekLabel}`
-                      : `Editar / Salvar Semana • ${mwWeekLabel}`}
+                      ? `Editar Reunião • ${mwWeekLabel}`
+                      : `Nova / Salvar Semana • ${mwWeekLabel}`}
                   </h3>
                   <div className="grid grid-cols-2 gap-2">
                     <div>
@@ -3374,7 +2777,6 @@ export default function App() {
                       <input
                         type="text"
                         required
-                        placeholder="Nome"
                         value={mwChairman}
                         onChange={(e) => setMwChairman(e.target.value)}
                         className="w-full p-2 rounded-lg bg-[#121A13] border border-[#3A523D] text-white"
@@ -3384,7 +2786,6 @@ export default function App() {
                       <label className="block mb-1 opacity-80">Oração Inicial:</label>
                       <input
                         type="text"
-                        placeholder="Nome"
                         value={mwOpeningPrayer}
                         onChange={(e) => setMwOpeningPrayer(e.target.value)}
                         className="w-full p-2 rounded-lg bg-[#121A13] border border-[#3A523D] text-white"
@@ -3394,99 +2795,24 @@ export default function App() {
                       <label className="block mb-1 opacity-80">Oração Final:</label>
                       <input
                         type="text"
-                        placeholder="Nome"
                         value={mwClosingPrayer}
                         onChange={(e) => setMwClosingPrayer(e.target.value)}
                         className="w-full p-2 rounded-lg bg-[#121A13] border border-[#3A523D] text-white"
                       />
                     </div>
                   </div>
-
-                  <div className="space-y-1.5 pt-1">
-                    <span className="text-[10px] font-bold uppercase text-[#3C7A89] block">Tesouros da Palavra de Deus</span>
-                    <div className="grid grid-cols-2 gap-2">
-                      <input type="text" value={mwTreasures1} onChange={(e) => setMwTreasures1(e.target.value)} className="p-2 rounded-lg bg-[#121A13] border border-[#3A523D] text-white" />
-                      <input type="text" placeholder="Designado parte 1" value={mwTreasures1Assignee} onChange={(e) => setMwTreasures1Assignee(e.target.value)} className="p-2 rounded-lg bg-[#121A13] border border-[#3A523D] text-white" />
-                    </div>
-                    <div className="grid grid-cols-2 gap-2">
-                      <input type="text" value={mwTreasures2} onChange={(e) => setMwTreasures2(e.target.value)} className="p-2 rounded-lg bg-[#121A13] border border-[#3A523D] text-white" />
-                      <input type="text" placeholder="Designado parte 2" value={mwTreasures2Assignee} onChange={(e) => setMwTreasures2Assignee(e.target.value)} className="p-2 rounded-lg bg-[#121A13] border border-[#3A523D] text-white" />
-                    </div>
-                    <div className="grid grid-cols-2 gap-2">
-                      <input type="text" value={mwTreasures3} onChange={(e) => setMwTreasures3(e.target.value)} className="p-2 rounded-lg bg-[#121A13] border border-[#3A523D] text-white" />
-                      <input type="text" placeholder="Leitor da Bíblia" value={mwTreasures3Assignee} onChange={(e) => setMwTreasures3Assignee(e.target.value)} className="p-2 rounded-lg bg-[#121A13] border border-[#3A523D] text-white" />
-                    </div>
-                  </div>
-
-                  <div className="space-y-1.5 pt-1">
-                    <span className="text-[10px] font-bold uppercase text-[#C89B3C] block">Faça Seu Melhor no Ministério</span>
-                    <div className="grid grid-cols-3 gap-2">
-                      <input type="text" value={mwMinistry4} onChange={(e) => setMwMinistry4(e.target.value)} className="p-2 rounded-lg bg-[#121A13] border border-[#3A523D] text-white" />
-                      <input type="text" placeholder="Designado parte 4" value={mwMinistry4Assignee} onChange={(e) => setMwMinistry4Assignee(e.target.value)} className="p-2 rounded-lg bg-[#121A13] border border-[#3A523D] text-white" />
-                      <input type="text" placeholder="Ajudante parte 4" value={mwMinistry4Assistant} onChange={(e) => setMwMinistry4Assistant(e.target.value)} className="p-2 rounded-lg bg-[#121A13] border border-[#3A523D] text-white" />
-                    </div>
-                    <input type="text" placeholder="Instrução parte 4" value={mwMinistry4Desc} onChange={(e) => setMwMinistry4Desc(e.target.value)} className="w-full p-2 rounded-lg bg-[#121A13] border border-[#3A523D] text-white" />
-
-                    <div className="grid grid-cols-3 gap-2">
-                      <input type="text" value={mwMinistry5} onChange={(e) => setMwMinistry5(e.target.value)} className="p-2 rounded-lg bg-[#121A13] border border-[#3A523D] text-white" />
-                      <input type="text" placeholder="Designado parte 5" value={mwMinistry5Assignee} onChange={(e) => setMwMinistry5Assignee(e.target.value)} className="p-2 rounded-lg bg-[#121A13] border border-[#3A523D] text-white" />
-                      <input type="text" placeholder="Ajudante parte 5" value={mwMinistry5Assistant} onChange={(e) => setMwMinistry5Assistant(e.target.value)} className="p-2 rounded-lg bg-[#121A13] border border-[#3A523D] text-white" />
-                    </div>
-                    <input type="text" placeholder="Instrução parte 5" value={mwMinistry5Desc} onChange={(e) => setMwMinistry5Desc(e.target.value)} className="w-full p-2 rounded-lg bg-[#121A13] border border-[#3A523D] text-white" />
-
-                    <div className="grid grid-cols-3 gap-2">
-                      <input type="text" value={mwMinistry6} onChange={(e) => setMwMinistry6(e.target.value)} className="p-2 rounded-lg bg-[#121A13] border border-[#3A523D] text-white" />
-                      <input type="text" placeholder="Designado parte 6" value={mwMinistry6Assignee} onChange={(e) => setMwMinistry6Assignee(e.target.value)} className="p-2 rounded-lg bg-[#121A13] border border-[#3A523D] text-white" />
-                      <input type="text" placeholder="Ajudante parte 6" value={mwMinistry6Assistant} onChange={(e) => setMwMinistry6Assistant(e.target.value)} className="p-2 rounded-lg bg-[#121A13] border border-[#3A523D] text-white" />
-                    </div>
-                    <input type="text" placeholder="Instrução parte 6" value={mwMinistry6Desc} onChange={(e) => setMwMinistry6Desc(e.target.value)} className="w-full p-2 rounded-lg bg-[#121A13] border border-[#3A523D] text-white" />
-                  </div>
-
-                  <div className="space-y-1.5 pt-1">
-                    <span className="text-[10px] font-bold uppercase text-[#9E322F] block">Nossa Vida Cristã</span>
-                    <input type="text" value={mwLivingSong} onChange={(e) => setMwLivingSong(e.target.value)} className="w-full p-2 rounded-lg bg-[#121A13] border border-[#3A523D] text-white" />
-                    <div className="grid grid-cols-2 gap-2">
-                      <input type="text" value={mwLiving7} onChange={(e) => setMwLiving7(e.target.value)} className="p-2 rounded-lg bg-[#121A13] border border-[#3A523D] text-white" />
-                      <input type="text" placeholder="Designado parte 7" value={mwLiving7Assignee} onChange={(e) => setMwLiving7Assignee(e.target.value)} className="p-2 rounded-lg bg-[#121A13] border border-[#3A523D] text-white" />
-                    </div>
-                    <div className="grid grid-cols-3 gap-2">
-                      <input type="text" value={mwLiving8} onChange={(e) => setMwLiving8(e.target.value)} className="p-2 rounded-lg bg-[#121A13] border border-[#3A523D] text-white" />
-                      <input type="text" placeholder="Dirigente" value={mwLiving8Assignee} onChange={(e) => setMwLiving8Assignee(e.target.value)} className="p-2 rounded-lg bg-[#121A13] border border-[#3A523D] text-white" />
-                      <input type="text" placeholder="Leitor" value={mwLiving8Assistant} onChange={(e) => setMwLiving8Assistant(e.target.value)} className="p-2 rounded-lg bg-[#121A13] border border-[#3A523D] text-white" />
-                    </div>
-                    <input type="text" placeholder="Capítulo / referência estudo" value={mwLiving8Desc} onChange={(e) => setMwLiving8Desc(e.target.value)} className="w-full p-2 rounded-lg bg-[#121A13] border border-[#3A523D] text-white" />
-                    <input type="text" placeholder="Cântico Final" value={mwClosingSong} onChange={(e) => setMwClosingSong(e.target.value)} className="w-full p-2 rounded-lg bg-[#121A13] border border-[#3A523D] text-white" />
-                  </div>
-
-                  <div className="space-y-1.5 pt-1">
-                    <span className="text-[10px] font-bold uppercase text-[#3B825B] block">Áudio/Vídeo & Indicadores</span>
-                    <div className="grid grid-cols-2 gap-2">
-                      <input type="text" placeholder="Operador de Áudio" value={mwAudioName} onChange={(e) => setMwAudioName(e.target.value)} className="p-2 rounded-lg bg-[#121A13] border border-[#3A523D] text-white" />
-                      <input type="text" placeholder="Função (ex: Áudio e Vídeo)" value={mwAudioRole} onChange={(e) => setMwAudioRole(e.target.value)} className="p-2 rounded-lg bg-[#121A13] border border-[#3A523D] text-white" />
-                    </div>
-                    <div className="grid grid-cols-2 gap-2">
-                      <input type="text" placeholder="Microfone Volante 1" value={mwMic1Name} onChange={(e) => setMwMic1Name(e.target.value)} className="p-2 rounded-lg bg-[#121A13] border border-[#3A523D] text-white" />
-                      <input type="text" placeholder="Função (ex: Palco e Microfone)" value={mwMic1Role} onChange={(e) => setMwMic1Role(e.target.value)} className="p-2 rounded-lg bg-[#121A13] border border-[#3A523D] text-white" />
-                    </div>
-                    <div className="grid grid-cols-2 gap-2">
-                      <input type="text" placeholder="Microfone Volante 2" value={mwMic2Name} onChange={(e) => setMwMic2Name(e.target.value)} className="p-2 rounded-lg bg-[#121A13] border border-[#3A523D] text-white" />
-                      <input type="text" placeholder="Função (ex: Microfone)" value={mwMic2Role} onChange={(e) => setMwMic2Role(e.target.value)} className="p-2 rounded-lg bg-[#121A13] border border-[#3A523D] text-white" />
-                    </div>
-                    <div className="grid grid-cols-2 gap-2">
-                      <input type="text" placeholder="Indicador 1" value={mwInd1Name} onChange={(e) => setMwInd1Name(e.target.value)} className="p-2 rounded-lg bg-[#121A13] border border-[#3A523D] text-white" />
-                      <input type="text" placeholder="Função (ex: Interno)" value={mwInd1Role} onChange={(e) => setMwInd1Role(e.target.value)} className="p-2 rounded-lg bg-[#121A13] border border-[#3A523D] text-white" />
-                    </div>
-                    <div className="grid grid-cols-2 gap-2">
-                      <input type="text" placeholder="Indicador 2" value={mwInd2Name} onChange={(e) => setMwInd2Name(e.target.value)} className="p-2 rounded-lg bg-[#121A13] border border-[#3A523D] text-white" />
-                      <input type="text" placeholder="Função (ex: Externo)" value={mwInd2Role} onChange={(e) => setMwInd2Role(e.target.value)} className="p-2 rounded-lg bg-[#121A13] border border-[#3A523D] text-white" />
-                    </div>
-                  </div>
-
+                  <input
+                    type="text"
+                    placeholder="Cântico Final"
+                    value={mwClosingSong}
+                    onChange={(e) => setMwClosingSong(e.target.value)}
+                    className="w-full p-2 rounded-lg bg-[#121A13] border border-[#3A523D] text-white"
+                  />
                   <button
                     type="submit"
                     className="w-full py-2.5 rounded-lg font-bold bg-emerald-700 hover:bg-emerald-600 text-white cursor-pointer"
                   >
-                    💾 Salvar Alterações desta Semana no PostgreSQL
+                    💾 Salvar Semana no PostgreSQL
                   </button>
                 </form>
               )}
@@ -3502,7 +2828,9 @@ export default function App() {
                       <div className="flex justify-between items-start gap-2">
                         <div>
                           <h2 className="text-xl font-extrabold text-white leading-snug">
-                            {parteCabecalho ? parteCabecalho.title.split(' • ')[0] : semanaSelecionada.weekLabel}
+                            {parteCabecalho
+                              ? parteCabecalho.title.split(' • ')[0]
+                              : semanaSelecionada.weekLabel}
                           </h2>
                           {parteCabecalho && parteCabecalho.title.includes(' • ') && (
                             <p className="text-sm font-extrabold uppercase tracking-wide text-white mt-0.5">
@@ -3517,7 +2845,7 @@ export default function App() {
                               onClick={() => abrirEdicaoReuniaoMeioSemana(semanaSelecionada)}
                               className="px-2.5 py-1 rounded bg-[#253526] hover:bg-[#314733] text-white border border-[#4A634C] text-[10px] font-bold cursor-pointer"
                             >
-                              ✏️ Editar Partes
+                              ✏️ Editar
                             </button>
                             {midweekMeetings.some((m) => m.id === semanaSelecionada.id) && (
                               <button
@@ -3535,14 +2863,18 @@ export default function App() {
                       <div className="space-y-2.5 text-sm">
                         <div>
                           <span className="text-xs text-[#A5B8A3] block">Presidente</span>
-                          <strong className="text-white font-bold text-base">{semanaSelecionada.chairman}</strong>
+                          <strong className="text-white font-bold text-base">
+                            {semanaSelecionada.chairman}
+                          </strong>
                         </div>
                         {parteCabecalho?.description && (
                           <p className="text-sm font-bold text-white">{parteCabecalho.description}</p>
                         )}
                         <div>
                           <span className="text-xs text-[#A5B8A3] block">Oração inicial</span>
-                          <strong className="text-white font-bold text-base">{semanaSelecionada.openingPrayer}</strong>
+                          <strong className="text-white font-bold text-base">
+                            {semanaSelecionada.openingPrayer}
+                          </strong>
                         </div>
                       </div>
 
@@ -3553,9 +2885,15 @@ export default function App() {
                         {partesTesouros.map((item, idx) => (
                           <div key={`t-${idx}`} className="space-y-0.5">
                             <p className="text-sm text-[#BDBFBD] leading-snug">{item.title}</p>
-                            {item.description && <p className="text-xs text-[#A5B8A3]">{item.description}</p>}
-                            {item.assignee && <p className="text-base font-extrabold text-white">{item.assignee}</p>}
-                            {item.assistant && <p className="text-sm font-semibold text-[#BDBFBD]">{item.assistant}</p>}
+                            {item.description && (
+                              <p className="text-xs text-[#A5B8A3]">{item.description}</p>
+                            )}
+                            {item.assignee && (
+                              <p className="text-base font-extrabold text-white">{item.assignee}</p>
+                            )}
+                            {item.assistant && (
+                              <p className="text-sm font-semibold text-[#BDBFBD]">{item.assistant}</p>
+                            )}
                           </div>
                         ))}
                       </div>
@@ -3569,8 +2907,14 @@ export default function App() {
                             <p className="text-sm text-[#BDBFBD] leading-snug">
                               {item.title} {item.description ? item.description : ''}
                             </p>
-                            {item.assignee && <p className="text-base font-extrabold text-white pt-0.5">{item.assignee}</p>}
-                            {item.assistant && <p className="text-sm text-[#BDBFBD]">{item.assistant}</p>}
+                            {item.assignee && (
+                              <p className="text-base font-extrabold text-white pt-0.5">
+                                {item.assignee}
+                              </p>
+                            )}
+                            {item.assistant && (
+                              <p className="text-sm text-[#BDBFBD]">{item.assistant}</p>
+                            )}
                           </div>
                         ))}
                       </div>
@@ -3592,9 +2936,15 @@ export default function App() {
                               >
                                 {item.title}
                               </p>
-                              {item.description && <p className="text-sm text-[#BDBFBD]">{item.description}</p>}
-                              {item.assignee && <p className="text-base font-extrabold text-white">{item.assignee}</p>}
-                              {item.assistant && <p className="text-sm text-[#BDBFBD]">{item.assistant}</p>}
+                              {item.description && (
+                                <p className="text-sm text-[#BDBFBD]">{item.description}</p>
+                              )}
+                              {item.assignee && (
+                                <p className="text-base font-extrabold text-white">{item.assignee}</p>
+                              )}
+                              {item.assistant && (
+                                <p className="text-sm text-[#BDBFBD]">{item.assistant}</p>
+                              )}
                             </div>
                           );
                         })}
@@ -3604,43 +2954,47 @@ export default function App() {
                         <p className="text-sm font-extrabold text-white">{canticoFinalTexto}</p>
                         <div>
                           <span className="text-xs text-[#A5B8A3] block">Oração final</span>
-                          <strong className="text-white font-bold text-base">{semanaSelecionada.closingPrayer}</strong>
+                          <strong className="text-white font-bold text-base">
+                            {semanaSelecionada.closingPrayer}
+                          </strong>
                         </div>
                       </div>
 
-                      <div className="space-y-3 pt-1">
-                        <div className="bg-[#3B7A57] text-white font-extrabold text-xs uppercase tracking-wider px-3 py-1.5">
-                          Áudio/Vídeo & Indicadores
+                      {partesAudioIndicadores.length > 0 && (
+                        <div className="space-y-3 pt-1">
+                          <div className="bg-[#3B7A57] text-white font-extrabold text-xs uppercase tracking-wider px-3 py-1.5">
+                            Áudio/Vídeo & Indicadores
+                          </div>
+                          {partesAudioIndicadores.map((item, idx) => {
+                            const [segNome, segFuncao] = (item.description || '').split('|');
+                            return (
+                              <div key={`av-${idx}`} className="space-y-0.5">
+                                <span className="text-xs text-[#A5B8A3] block">{item.title}</span>
+                                {item.assignee && (
+                                  <p className="text-base text-white">
+                                    <strong className="font-extrabold">{item.assignee}</strong>{' '}
+                                    {item.assistant && (
+                                      <em className="text-sm font-normal text-[#BDBFBD] italic">
+                                        {item.assistant}
+                                      </em>
+                                    )}
+                                  </p>
+                                )}
+                                {segNome && (
+                                  <p className="text-base text-white">
+                                    <strong className="font-extrabold">{segNome}</strong>{' '}
+                                    {segFuncao && (
+                                      <em className="text-sm font-normal text-[#BDBFBD] italic">
+                                        {segFuncao}
+                                      </em>
+                                    )}
+                                  </p>
+                                )}
+                              </div>
+                            );
+                          })}
                         </div>
-                        {listaAudioIndicadores.map((item, idx) => {
-                          const [segNome, segFuncao] = (item.description || '').split('|');
-                          return (
-                            <div key={`av-${idx}`} className="space-y-0.5">
-                              <span className="text-xs text-[#A5B8A3] block">{item.title}</span>
-                              {item.assignee && (
-                                <p className="text-base text-white">
-                                  <strong className="font-extrabold">{item.assignee}</strong>{' '}
-                                  {item.assistant && (
-                                    <em className="text-sm font-normal text-[#BDBFBD] italic">
-                                      {item.assistant}
-                                    </em>
-                                  )}
-                                </p>
-                              )}
-                              {segNome && (
-                                <p className="text-base text-white">
-                                  <strong className="font-extrabold">{segNome}</strong>{' '}
-                                  {segFuncao && (
-                                    <em className="text-sm font-normal text-[#BDBFBD] italic">
-                                      {segFuncao}
-                                    </em>
-                                  )}
-                                </p>
-                              )}
-                            </div>
-                          );
-                        })}
-                      </div>
+                      )}
                     </div>
                   ) : (
                     <div className={`rounded-2xl p-4 border text-xs opacity-80 ${cardStyle}`}>
@@ -3658,6 +3012,7 @@ export default function App() {
                     </h2>
                     {podeEnviarDesignacoes && (
                       <button
+                        type="button"
                         onClick={() => setShowNewAssignmentForm(!showNewAssignmentForm)}
                         className="text-[11px] bg-[#466044] hover:bg-[#537150] text-white px-2.5 py-1 rounded-lg font-bold cursor-pointer"
                       >
@@ -3667,8 +3022,13 @@ export default function App() {
                   </div>
 
                   {showNewAssignmentForm && podeEnviarDesignacoes && (
-                    <form onSubmit={criarNovaEscalaNoBanco} className={`rounded-2xl p-4 border space-y-2.5 text-xs ${cardStyle}`}>
-                      <h3 className="font-bold text-sm text-emerald-400">Nova Escala / Discurso / Parte</h3>
+                    <form
+                      onSubmit={criarNovaEscalaNoBanco}
+                      className={`rounded-2xl p-4 border space-y-2.5 text-xs ${cardStyle}`}
+                    >
+                      <h3 className="font-bold text-sm text-emerald-400">
+                        Nova Escala / Discurso / Parte
+                      </h3>
                       <div>
                         <label className="block mb-1 opacity-80">Discurso, Parte ou Função:</label>
                         <input
@@ -3740,13 +3100,21 @@ export default function App() {
                     const isMine = item.memberId === currentUser.id;
                     const isConfirmado = item.status === 'confirmado';
                     return (
-                      <div key={item.id} className={`rounded-2xl p-4 border ${cardStyle} ${isMine ? 'ring-2 ring-[#648C61]' : ''}`}>
+                      <div
+                        key={item.id}
+                        className={`rounded-2xl p-4 border ${cardStyle} ${
+                          isMine ? 'ring-2 ring-[#648C61]' : ''
+                        }`}
+                      >
                         <div className="flex justify-between items-start gap-2">
                           <div>
                             <h3 className="font-bold text-base">{item.cargo}</h3>
-                            <p className="text-xs opacity-80">{item.data} • {item.local}</p>
+                            <p className="text-xs opacity-80">
+                              {item.data} • {item.local}
+                            </p>
                             <p className="text-xs font-semibold text-[#8FA38B] mt-1">
-                              Designado: <strong className="text-white">{nomeResponsavel}</strong> {isMine && '(Você)'}
+                              Designado: <strong className="text-white">{nomeResponsavel}</strong>{' '}
+                              {isMine && '(Você)'}
                             </p>
                           </div>
                           <div className="flex items-center gap-1.5 shrink-0">
@@ -3772,6 +3140,7 @@ export default function App() {
                         </div>
                         {isMine && !isConfirmado && (
                           <button
+                            type="button"
                             onClick={() => confirmarEscalaNoBanco(item.id)}
                             className="mt-3 w-full py-2 rounded-lg text-xs font-bold bg-[#466044] hover:bg-[#537150] text-white cursor-pointer"
                           >
@@ -3792,6 +3161,7 @@ export default function App() {
                     </h2>
                     {podeEnviarDesignacoes && (
                       <button
+                        type="button"
                         onClick={() => setShowNewCleaningForm(!showNewCleaningForm)}
                         className="text-[11px] bg-[#466044] hover:bg-[#537150] text-white px-2.5 py-1 rounded-lg font-bold cursor-pointer"
                       >
@@ -3801,7 +3171,10 @@ export default function App() {
                   </div>
 
                   {showNewCleaningForm && podeEnviarDesignacoes && (
-                    <form onSubmit={criarEscalaLimpeza} className={`rounded-2xl p-4 border space-y-2.5 text-xs ${cardStyle}`}>
+                    <form
+                      onSubmit={criarEscalaLimpeza}
+                      className={`rounded-2xl p-4 border space-y-2.5 text-xs ${cardStyle}`}
+                    >
                       <h3 className="font-bold text-sm text-emerald-400">Nova Escala de Limpeza</h3>
                       <div>
                         <label className="block mb-1 opacity-80">Semana:</label>
@@ -3852,9 +3225,7 @@ export default function App() {
                             {clean.weekLabel}
                           </span>
                           <h3 className="font-bold text-sm text-white mt-0.5">🧹 {clean.groupName}</h3>
-                          {clean.notes && (
-                            <p className="text-xs opacity-80 mt-1">{clean.notes}</p>
-                          )}
+                          {clean.notes && <p className="text-xs opacity-80 mt-1">{clean.notes}</p>}
                         </div>
                         {podeEnviarDesignacoes && (
                           <button
@@ -3905,7 +3276,9 @@ export default function App() {
               </div>
 
               {modoDesenhoMouse && (
-                <div className={`rounded-xl p-2.5 border flex items-center justify-between gap-2 text-[11px] ${cardStyle}`}>
+                <div
+                  className={`rounded-xl p-2.5 border flex items-center justify-between gap-2 text-[11px] ${cardStyle}`}
+                >
                   <span className="text-[#A5B8A3]">
                     Esquinas marcadas: <strong className="text-white">{draftPoints.length} / 4</strong>
                   </span>
@@ -3943,7 +3316,9 @@ export default function App() {
               />
 
               {quadraAtiva && (
-                <div className={`rounded-2xl p-3.5 border border-sky-400/80 space-y-2.5 ${cardStyle}`}>
+                <div
+                  className={`rounded-2xl p-3.5 border border-sky-400/80 space-y-2.5 ${cardStyle}`}
+                >
                   <div className="flex justify-between items-center text-xs">
                     <span className="font-extrabold text-sky-300">
                       🎯 Selecionada: {quadraAtiva.label}
@@ -4051,7 +3426,9 @@ export default function App() {
                               {escolhida ? '✓ ' : ''}
                               {area.label} •{' '}
                               <span className="opacity-85">
-                                {mesesArea > 0 ? `${mesesArea} ${mesesArea === 1 ? 'mês' : 'meses'}` : 'Livre'}
+                                {mesesArea > 0
+                                  ? `${mesesArea} ${mesesArea === 1 ? 'mês' : 'meses'}`
+                                  : 'Livre'}
                               </span>
                             </span>
 
@@ -4075,8 +3452,16 @@ export default function App() {
                               🎨 Cor
                             </button>
 
-                            <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full shrink-0 ${badgeClasse}`}>
-                              {isVermelho ? '🔴 3m' : isAmarelo ? '🟡 2m' : isVerde ? '🟢 1m' : '⚪ Livre'}
+                            <span
+                              className={`text-[10px] font-bold px-2 py-0.5 rounded-full shrink-0 ${badgeClasse}`}
+                            >
+                              {isVermelho
+                                ? '🔴 3m'
+                                : isAmarelo
+                                ? '🟡 2m'
+                                : isVerde
+                                ? '🟢 1m'
+                                : '⚪ Livre'}
                             </span>
 
                             <button
@@ -4100,7 +3485,8 @@ export default function App() {
                 </div>
               ) : (
                 <div className={`rounded-2xl p-4 border text-xs opacity-80 text-center ${cardStyle}`}>
-                  Nenhuma quadra marcada ainda. Clique em <strong>🖱️ Marcar Quadra</strong> acima e toque nas 4 esquinas da quadra no mapa.
+                  Nenhuma quadra marcada ainda. Clique em <strong>🖱️ Marcar Quadra</strong> acima e
+                  toque nas 4 esquinas da quadra no mapa.
                 </div>
               )}
             </div>
@@ -4110,7 +3496,7 @@ export default function App() {
             <div>
               <div className="flex justify-between items-center mb-3">
                 <h2 className="text-xs uppercase tracking-widest text-[#8FA38B] font-bold">
-                  Relatório Novembro/2026 • {currentUser.name}
+                  Relatório {MES_ATUAL} • {currentUser.name}
                 </h2>
                 <span
                   className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
@@ -4184,39 +3570,109 @@ export default function App() {
                   </div>
                 )}
 
-                <input
-                  type="text"
-                  placeholder="Observações para o Secretário (opcional)..."
-                  value={observacoesRelatorio}
-                  onChange={(e) => setObservacoesRelatorio(e.target.value)}
-                  className="w-full p-2.5 mb-2.5 rounded-xl bg-[#121A13] border border-[#3A523D] text-xs text-white"
-                />
+                {!ehPublicadorComum && (
+                  <>
+                    <label className="block text-[11px] opacity-80 mb-1">
+                      Ancião para envio automático todo dia 1:
+                    </label>
+                    <select
+                      value={selectedElderId || ancioesDisponiveis[0]?.id || ''}
+                      onChange={async (e) => {
+                        const novoElderId = e.target.value;
+                        setSelectedElderId(novoElderId);
+                        localStorage.setItem('@horto:selected_elder_id', novoElderId);
+                        if (currentUser) {
+                          try {
+                            await fetch(`${API_URL}/members/${currentUser.id}/elder`, {
+                              method: 'PATCH',
+                              headers: { 'Content-Type': 'application/json' },
+                              body: JSON.stringify({ elderId: novoElderId || null }),
+                            });
+                          } catch {
+                            // Offline: fica salvo localmente e será enviado junto ao relatório
+                          }
+                        }
+                      }}
+                      className="w-full p-2.5 mb-2.5 rounded-xl bg-[#121A13] border border-[#3A523D] text-xs text-white"
+                    >
+                      {ancioesDisponiveis.map((anc) => (
+                        <option key={anc.id} value={anc.id}>
+                          {anc.name} ({anc.role.replace('_', ' ')})
+                        </option>
+                      ))}
+                    </select>
 
-                <button
-                  onClick={() => enviarRelatorioMensalNoBanco(horasComCreditos)}
-                  className="w-full py-2.5 rounded-xl text-xs font-bold uppercase bg-[#466044] hover:bg-[#537150] text-white cursor-pointer"
-                >
-                  {meuRelatorioMes
-                    ? '🔄 Atualizar Relatório de Novembro no Banco'
-                    : '📤 Enviar Relatório de Novembro ao Secretário'}
-                </button>
+                    <input
+                      type="text"
+                      placeholder="Observações para o Secretário (opcional)..."
+                      value={observacoesRelatorio}
+                      onChange={(e) => setObservacoesRelatorio(e.target.value)}
+                      className="w-full p-2.5 mb-2.5 rounded-xl bg-[#121A13] border border-[#3A523D] text-xs text-white"
+                    />
+
+                    <button
+                      type="button"
+                      onClick={() => enviarRelatorioMensalNoBanco(horasComCreditos)}
+                      className="w-full py-2.5 rounded-xl text-xs font-bold uppercase bg-[#466044] hover:bg-[#537150] text-white cursor-pointer"
+                    >
+                      {meuRelatorioMes
+                        ? `🔄 Atualizar Relatório (${MES_ATUAL}) no Banco`
+                        : `📤 Enviar Relatório (${MES_ATUAL}) ao Secretário`}
+                    </button>
+                  </>
+                )}
               </div>
 
-              {podeVerTodasHoras ? (
+              <div className={`rounded-2xl p-4 border mb-4 space-y-2.5 text-xs ${cardStyle}`}>
+                <div>
+                  <span className="text-[10px] uppercase tracking-wider text-[#8FA38B] font-bold block">
+                    Grupo de Campo
+                  </span>
+                  <strong className="text-sm text-white">🌿 {currentUser.serviceGroup}</strong>
+                </div>
+
+                <div className="pt-2.5 border-t border-[#2F4231]">
+                  <span className="text-[10px] uppercase tracking-wider text-[#8FA38B] font-bold block">
+                    Escala de Limpeza
+                  </span>
+                  {limpezaDoMeuGrupo.length > 0 ? (
+                    <div className="space-y-1.5 mt-1">
+                      {limpezaDoMeuGrupo.map((item) => (
+                        <div key={item.id} className="p-2 rounded-lg bg-[#121A13]/40">
+                          <strong className="text-white block">🧹 {item.weekLabel}</strong>
+                          {item.notes && <span className="opacity-80 block mt-0.5">{item.notes}</span>}
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <span className="opacity-75 block mt-0.5">
+                      Nenhuma escala de limpeza designada para {currentUser.serviceGroup} no momento.
+                    </span>
+                  )}
+                </div>
+              </div>
+
+              {podeVerTodasHoras && (
                 <div className={`rounded-2xl p-4 border mb-4 border-emerald-700/60 ${cardStyle}`}>
                   <h3 className="text-xs font-extrabold uppercase text-emerald-400 mb-2">
-                    🛡️ Horas e Permissões Nov/2026 ({members.length} membros)
+                    🛡️ Horas e Permissões • {MES_ATUAL} ({members.length} membros)
                   </h3>
                   <div className="space-y-2 text-xs">
                     {members.map((m) => {
                       const membroPioneiro = isPioneer(m);
-                      const relatorioEntregue = (m.monthlyReports || []).find((r) => r.monthYear === MES_ATUAL);
-                      const segMembro = (m.timeLogs || []).reduce((acc, l) => acc + l.durationSec, 0);
+                      const relatorioEntregue = (m.monthlyReports || []).find(
+                        (r) => r.monthYear === MES_ATUAL
+                      );
+                      const segMembro = (m.timeLogs || []).reduce(
+                        (acc, l) => acc + l.durationSec,
+                        0
+                      );
                       const horasMembro = relatorioEntregue
                         ? relatorioEntregue.totalHours
                         : +(18 + segMembro / 3600).toFixed(2);
                       const timerLiberado = canMemberUseTimer(m);
-                      const myServiceLiberado = isElderOrDev(m) || myServiceUnlockedIds.includes(m.id);
+                      const myServiceLiberado =
+                        isElderOrDev(m) || myServiceUnlockedIds.includes(m.id);
                       const confirmandoRemocao = memberToDeleteId === m.id;
 
                       return (
@@ -4228,14 +3684,16 @@ export default function App() {
                                 {m.role.replace('_', ' ')}
                                 {membroPioneiro && (
                                   <>
-                                    {' '}• Total: <strong>{horasMembro}h</strong>
+                                    {' '}
+                                    • Total: <strong>{horasMembro}h</strong>
                                   </>
                                 )}
                               </span>
                             </div>
                             {relatorioEntregue ? (
                               <span className="px-2 py-0.5 rounded bg-emerald-950 text-emerald-300 border border-emerald-700 text-[10px] font-bold">
-                                ✅ {membroPioneiro ? `${relatorioEntregue.totalHours}h • ` : ''}{relatorioEntregue.estudos} est.
+                                ✅ {membroPioneiro ? `${relatorioEntregue.totalHours}h • ` : ''}
+                                {relatorioEntregue.estudos} est.
                               </span>
                             ) : (
                               <span className="px-2 py-0.5 rounded bg-yellow-950/70 text-yellow-300 border border-yellow-800 text-[10px]">
@@ -4250,6 +3708,7 @@ export default function App() {
                                 {membroPioneiro && (
                                   <>
                                     <button
+                                      type="button"
                                       onClick={() => alternarPermissaoMembro(m, 'canUseTimer')}
                                       className={`px-2 py-0.5 rounded text-[10px] font-semibold cursor-pointer ${
                                         timerLiberado
@@ -4257,10 +3716,13 @@ export default function App() {
                                           : 'bg-red-950/80 text-red-300'
                                       }`}
                                     >
-                                      {timerLiberado ? '⏱️ Cronômetro Liberado' : '🔒 Liberar Cronômetro'}
+                                      {timerLiberado
+                                        ? '⏱️ Cronômetro Liberado'
+                                        : '🔒 Liberar Cronômetro'}
                                     </button>
 
                                     <button
+                                      type="button"
                                       onClick={() => alternarMyServiceMembro(m.id)}
                                       className={`px-2 py-0.5 rounded text-[10px] font-semibold cursor-pointer ${
                                         myServiceLiberado
@@ -4268,12 +3730,15 @@ export default function App() {
                                           : 'bg-[#233325] text-[#A5B8A3]'
                                       }`}
                                     >
-                                      {myServiceLiberado ? '📅 My Service Liberado' : '🔒 Liberar My Service'}
+                                      {myServiceLiberado
+                                        ? '📅 My Service Liberado'
+                                        : '🔒 Liberar My Service'}
                                     </button>
                                   </>
                                 )}
 
                                 <button
+                                  type="button"
                                   onClick={() => alternarPermissaoMembro(m, 'canViewAllHours')}
                                   className={`px-2 py-0.5 rounded text-[10px] font-semibold cursor-pointer ${
                                     m.canViewAllHours
@@ -4285,6 +3750,7 @@ export default function App() {
                                 </button>
 
                                 <button
+                                  type="button"
                                   onClick={() => alternarPermissaoMembro(m, 'canAssignParts')}
                                   className={`px-2 py-0.5 rounded text-[10px] font-semibold cursor-pointer ${
                                     m.canAssignParts
@@ -4296,6 +3762,7 @@ export default function App() {
                                 </button>
 
                                 <button
+                                  type="button"
                                   onClick={() => {
                                     if (confirmandoRemocao) {
                                       setMemberToDeleteId(null);
@@ -4314,7 +3781,8 @@ export default function App() {
                               {confirmandoRemocao && (
                                 <div className="p-2 rounded-lg bg-red-950/40 border border-red-800/70 space-y-1.5">
                                   <p className="text-[10px] text-red-200 font-semibold">
-                                    🔑 Digite a senha de {currentUser.name} para remover <strong>{m.name}</strong>:
+                                    🔑 Digite a senha de {currentUser.name} para remover{' '}
+                                    <strong>{m.name}</strong>:
                                   </p>
                                   <div className="flex gap-1.5">
                                     <input
@@ -4325,6 +3793,7 @@ export default function App() {
                                       className="flex-1 px-2 py-1 rounded bg-[#121A13] border border-red-800 text-white text-[11px]"
                                     />
                                     <button
+                                      type="button"
                                       disabled={deletingMember}
                                       onClick={() => confirmarRemocaoMembro(m)}
                                       className="px-2.5 py-1 rounded bg-red-700 hover:bg-red-600 text-white text-[10px] font-bold disabled:opacity-50 cursor-pointer"
@@ -4341,10 +3810,6 @@ export default function App() {
                     })}
                   </div>
                 </div>
-              ) : (
-                <div className={`rounded-2xl p-3.5 border mb-4 text-xs opacity-80 ${cardStyle}`}>
-                  🔒 A visualização do total de horas de todos os membros é restrita a usuários autorizados.
-                </div>
               )}
 
               {ehPioneiro && (
@@ -4354,7 +3819,10 @@ export default function App() {
                   </h3>
                   <div className="space-y-2">
                     {logsDoBanco.map((s) => (
-                      <div key={s.id} className={`rounded-xl p-3 border flex justify-between items-center gap-2 text-xs ${cardStyle}`}>
+                      <div
+                        key={s.id}
+                        className={`rounded-xl p-3 border flex justify-between items-center gap-2 text-xs ${cardStyle}`}
+                      >
                         <div>
                           <strong className="block">{s.date}</strong>
                           <span className="opacity-75">Duração: {formatTime(s.durationSec)}</span>
@@ -4382,6 +3850,7 @@ export default function App() {
 
         <nav className="mt-6 bg-[#1A261C] border border-[#2F4231] rounded-2xl p-2 flex justify-around text-[11px] text-[#A5B8A3]">
           <button
+            type="button"
             onClick={() => setActiveTab('inicio')}
             className={`flex flex-col items-center px-2 py-1 rounded-xl cursor-pointer ${
               abaEfetiva === 'inicio' ? 'text-white font-bold bg-[#28382A]' : ''
@@ -4390,6 +3859,7 @@ export default function App() {
             🏠<span>Início</span>
           </button>
           <button
+            type="button"
             onClick={() => setActiveTab('campo')}
             className={`flex flex-col items-center px-2 py-1 rounded-xl cursor-pointer ${
               abaEfetiva === 'campo' ? 'text-white font-bold bg-[#28382A]' : ''
@@ -4398,6 +3868,7 @@ export default function App() {
             📖<span>Campo</span>
           </button>
           <button
+            type="button"
             onClick={() => setActiveTab('escalas')}
             className={`flex flex-col items-center px-2 py-1 rounded-xl cursor-pointer ${
               abaEfetiva === 'escalas' ? 'text-white font-bold bg-[#28382A]' : ''
@@ -4407,6 +3878,7 @@ export default function App() {
           </button>
           {podeVerTerritorios && (
             <button
+              type="button"
               onClick={() => setActiveTab('territorios')}
               className={`flex flex-col items-center px-2 py-1 rounded-xl cursor-pointer ${
                 abaEfetiva === 'territorios' ? 'text-white font-bold bg-[#28382A]' : ''
@@ -4416,6 +3888,7 @@ export default function App() {
             </button>
           )}
           <button
+            type="button"
             onClick={() => setActiveTab('relatorios')}
             className={`flex flex-col items-center px-2 py-1 rounded-xl cursor-pointer ${
               abaEfetiva === 'relatorios' ? 'text-white font-bold bg-[#28382A]' : ''
