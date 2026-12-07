@@ -1,13 +1,5 @@
-import {
-  Controller,
-  Get,
-  Post,
-  Put,
-  Delete,
-  Body,
-  Param,
-  Query,
-} from '@nestjs/common';
+/* cspell:disable */
+import { Body, Controller, Delete, Get, Param, Patch, Post, Put, Query } from '@nestjs/common';
 import { AppService } from './app.service';
 
 @Controller('api')
@@ -30,9 +22,19 @@ export class AppController {
       monthlyGoal?: number;
       yearlyGoal?: number;
       serviceGroup?: string;
+      congregationId?: string;
+      assignedElderId?: string;
     },
   ) {
     return this.appService.createMember(body);
+  }
+
+  @Patch('members/:id/elder')
+  setAssignedElder(
+    @Param('id') id: string,
+    @Body() body: { elderId: string | null },
+  ) {
+    return this.appService.setAssignedElder(id, body.elderId);
   }
 
   @Post('members/:id/permissions')
@@ -59,7 +61,7 @@ export class AppController {
   }
 
   @Get('field-notes')
-  getFieldNotes(@Query('memberId') memberId: string) {
+  getFieldNotes(@Query('memberId') memberId?: string) {
     return this.appService.getFieldNotes(memberId);
   }
 
@@ -130,9 +132,15 @@ export class AppController {
       revisitas: number;
       estudos: number;
       observacoes?: string;
+      elderId?: string;
     },
   ) {
     return this.appService.submitMonthlyReport(body);
+  }
+
+  @Post('reports/run-cron-test')
+  runCronTest() {
+    return this.appService.dispatchMonthlyReportsOnFirstDay();
   }
 
   @Get('assignments')

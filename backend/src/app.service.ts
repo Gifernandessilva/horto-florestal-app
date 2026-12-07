@@ -1,9 +1,12 @@
 /* cspell:disable */
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
+import { Cron } from '@nestjs/schedule';
 import { PrismaService } from './prisma.service';
 
 @Injectable()
 export class AppService {
+  private readonly logger = new Logger(AppService.name);
+
   constructor(private prisma: PrismaService) {}
 
   getMembers() {
@@ -25,6 +28,7 @@ export class AppService {
     yearlyGoal?: number;
     serviceGroup?: string;
     congregationId?: string;
+    assignedElderId?: string;
   }) {
     const monthlyGoal = data.monthlyGoal ?? 0;
     return this.prisma.member.create({
@@ -37,8 +41,96 @@ export class AppService {
         yearlyGoal: data.yearlyGoal ?? monthlyGoal * 12,
         serviceGroup: data.serviceGroup || 'Grupo 1 - Horto',
         ...(data.congregationId ? { congregationId: data.congregationId } : {}),
+        ...(data.assignedElderId ? { assignedElderId: data.assignedElderId } : {}),
       } as any,
     });
+  }
+
+  async setAssignedElder(memberId: string, elderId: string | null) {
+    return this.prisma.member.update({
+      where: { id: memberId },
+      data: { assignedElderId: elderId } as any,
+    });
+  }
+
+  @Cron('0 8 1 * *', {
+    timeZone: 'America/Rio_Branco',
+  })
+  async dispatchMonthlyReportsOnFirstDay() {
+    const now = new Date();
+    const ano = now.getFullYear();
+    const mes = String(now.getMonth() + 1).padStart(2, '0');
+    const monthYear = `${ano}-${mes}`;
+
+    const allMembers = (await this.prisma.member.findMany({
+      include: { timeLogs: true, monthlyReports: true } as any,
+    } as any)) as Array<any>;
+
+    const elders = allMembers.filter((m) =>
+      ['ANCIAO', 'DESENVOLVEDOR', 'ADMIN'].includes(String(m.role || '').toUpperCase())
+    );
+    const defaultElder = elders[0] || null;
+
+    let enviados = 0;
+
+    for (const member of allMembers) {
+      const targetElder =
+        allMembers.find((m) => m.id === member.assignedElderId) || defaultElder;
+
+      if (!targetElder) continue;
+
+      const totalSec = (member.timeLogs || []).reduce(
+        (acc: number, l: { durationSec?: number }) => acc + (l.durationSec || 0),
+        0
+      );
+      const totalHours = +(totalSec / 3600).toFixed(2);
+      const revisitas = (member.timeLogs || []).reduce(
+        (acc: number, l: { revisitas?: number }) => acc + (l.revisitas || 0),
+        0
+      );
+      const estudos = (member.timeLogs || []).reduce(
+        (acc: number, l: { estudos?: number }) => acc + (l.estudos || 0),
+        0
+      );
+
+      const obsTexto = `Enviado automaticamente no dia 1 para o ancião ${targetElder.name}`;
+
+      const existing = await this.prisma.monthlyReport.findFirst({
+        where: { memberId: member.id, monthYear } as any,
+      });
+
+      if (existing) {
+        await this.prisma.monthlyReport.update({
+          where: { id: existing.id },
+          data: {
+            totalHours,
+            revisitas,
+            estudos,
+            observacoes: obsTexto,
+            status: 'entregue',
+          } as any,
+        });
+      } else {
+        await this.prisma.monthlyReport.create({
+          data: {
+            memberId: member.id,
+            monthYear,
+            totalHours,
+            revisitas,
+            estudos,
+            observacoes: obsTexto,
+            status: 'entregue',
+          } as any,
+        });
+      }
+
+      enviados += 1;
+    }
+
+    this.logger.log(
+      `Envio automático (${monthYear}) concluído para ${enviados} membro(s).`
+    );
+    return { ok: true, monthYear, enviados };
   }
 
   async updateMemberPermissions(
@@ -172,7 +264,12 @@ export class AppService {
     revisitas: number;
     estudos: number;
     observacoes?: string;
+    elderId?: string;
   }) {
+    if (data.elderId) {
+      await this.setAssignedElder(data.memberId, data.elderId);
+    }
+
     const existing = await this.prisma.monthlyReport.findFirst({
       where: { memberId: data.memberId, monthYear: data.monthYear } as any,
     });
