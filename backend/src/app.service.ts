@@ -5,6 +5,63 @@ import { PrismaService } from './prisma.service';
 export class AppService {
   constructor(private readonly prisma: PrismaService) {}
 
+  private readonly startedAt = Date.now();
+  private readonly recentEvents: Array<{
+    time: string;
+    type: 'INFO' | 'WARN' | 'ERROR';
+    message: string;
+  }> = [];
+
+  logEvent(type: 'INFO' | 'WARN' | 'ERROR', message: string) {
+    const time = new Date().toLocaleTimeString('pt-BR');
+    const prefix = type === 'ERROR' ? '❌' : type === 'WARN' ? '⚠️' : '📡';
+    console.log(`[${time}] ${prefix} [${type}] ${message}`);
+    this.recentEvents.unshift({ time, type, message });
+    if (this.recentEvents.length > 30) {
+      this.recentEvents.pop();
+    }
+  }
+
+  async getSystemMonitor() {
+    const dbStart = Date.now();
+    let dbStatus = 'ONLINE';
+    let dbLatencyMs = 0;
+
+    try {
+      await this.prisma.$queryRaw`SELECT 1`;
+      dbLatencyMs = Date.now() - dbStart;
+    } catch {
+      dbStatus = 'OFFLINE / ERRO';
+      dbLatencyMs = Date.now() - dbStart;
+    }
+
+    const [totalMembros, totalRelatorios, totalSessoes, totalEscalas] =
+      await Promise.all([
+        this.prisma.member.count(),
+        this.prisma.monthlyReport.count(),
+        this.prisma.timeLog.count(),
+        this.prisma.assignment.count(),
+      ]);
+
+    const memMb = +(process.memoryUsage().rss / 1024 / 1024).toFixed(1);
+    const uptimeSec = Math.floor((Date.now() - this.startedAt) / 1000);
+
+    return {
+      status: dbStatus === 'ONLINE' ? 'SAUDAVEL' : 'DEGRADADO',
+      bancoNeon: dbStatus,
+      latenciaBancoMs: dbLatencyMs,
+      memoriaMb: memMb,
+      tempoAtivoSegundos: uptimeSec,
+      totaisNoBanco: {
+        membros: totalMembros,
+        relatorios: totalRelatorios,
+        sessoesTempo: totalSessoes,
+        escalas: totalEscalas,
+      },
+      ultimosEventos: this.recentEvents.slice(0, 10),
+    };
+  }
+
   private hasTag(role: string | null | undefined, tag: string): boolean {
     const tokens = (role || '')
       .toUpperCase()
@@ -60,7 +117,7 @@ export class AppService {
         ? 30
         : 0;
 
-    return this.prisma.member.create({
+    const created = await this.prisma.member.create({
       data: {
         name: body.name.trim(),
         phone: body.phone.trim(),
@@ -79,6 +136,9 @@ export class AppService {
         monthlyReports: true,
       },
     });
+
+    this.logEvent('INFO', `Membro criado: ${created.name} (${created.role})`);
+    return created;
   }
 
   async updateMember(
@@ -99,6 +159,7 @@ export class AppService {
     if (body.actorId) {
       const actor = await this.prisma.member.findUnique({ where: { id: body.actorId } });
       if (!this.isElderOrDevRole(actor?.role)) {
+        this.logEvent('WARN', `Tentativa não autorizada de editar membro ${id}`);
         return { error: 'Apenas Anciãos ou Desenvolvedores podem editar membros.' };
       }
     }
@@ -106,7 +167,7 @@ export class AppService {
     const cargo = body.role ? body.role.toUpperCase() : undefined;
     const fullAccess = cargo !== undefined ? this.isElderOrDevRole(cargo) : undefined;
 
-    return this.prisma.member.update({
+    const updated = await this.prisma.member.update({
       where: { id },
       data: {
         ...(body.name !== undefined ? { name: body.name.trim() } : {}),
@@ -140,6 +201,9 @@ export class AppService {
         monthlyReports: true,
       },
     });
+
+    this.logEvent('INFO', `Membro atualizado: ${updated.name} (${updated.role})`);
+    return updated;
   }
 
   async updateMemberElder(id: string, elderId: string | null) {
@@ -160,6 +224,7 @@ export class AppService {
   ) {
     const actor = await this.prisma.member.findUnique({ where: { id: body.actorId } });
     if (!this.isElderOrDevRole(actor?.role)) {
+      this.logEvent('WARN', `Sem permissão para alterar permissões de ${id}`);
       return { error: 'Sem permissão para alterar permissões de membros.' };
     }
 
@@ -179,7 +244,7 @@ export class AppService {
       });
     }
 
-    return this.prisma.member.update({
+    const updated = await this.prisma.member.update({
       where: { id },
       data: {
         ...(body.canUseTimer !== undefined ? { canUseTimer: body.canUseTimer } : {}),
@@ -191,6 +256,9 @@ export class AppService {
           : {}),
       },
     });
+
+    this.logEvent('INFO', `Permissões alteradas para ${target.name} por ${actor?.name}`);
+    return updated;
   }
 
   async deleteMember(id: string, actorId?: string, pin?: string) {
@@ -207,6 +275,7 @@ export class AppService {
     }
 
     if (!pin || actor?.pin !== pin.trim()) {
+      this.logEvent('WARN', `PIN incorreto ao tentar remover membro ${id}`);
       return { deleted: false, error: 'Senha (PIN) incorreta.' };
     }
 
@@ -220,6 +289,7 @@ export class AppService {
     await this.prisma.assignment.deleteMany({ where: { memberId: id } });
     await this.prisma.member.delete({ where: { id } });
 
+    this.logEvent('INFO', `Membro removido: ${target.name} por ${actor?.name}`);
     return { deleted: true, removedName: target.name };
   }
 
@@ -262,12 +332,14 @@ export class AppService {
       created.push(saved);
     }
 
+    this.logEvent('INFO', `Sincronizadas ${created.length} sessão(ões) de ${member.name}`);
     return { ok: true, count: created.length, logs: created };
   }
 
   async deleteTimeLog(id: string) {
     try {
       await this.prisma.timeLog.delete({ where: { id } });
+      this.logEvent('INFO', `Sessão ${id} removida`);
       return { ok: true };
     } catch {
       return { error: 'Sessão não encontrada para remoção.' };
@@ -307,14 +379,12 @@ export class AppService {
       status: 'entregue',
     };
 
-    if (existing) {
-      return this.prisma.monthlyReport.update({
-        where: { id: existing.id },
-        data,
-      });
-    }
+    const report = existing
+      ? await this.prisma.monthlyReport.update({ where: { id: existing.id }, data })
+      : await this.prisma.monthlyReport.create({ data });
 
-    return this.prisma.monthlyReport.create({ data });
+    this.logEvent('INFO', `Relatório ${body.monthYear} enviado (membro ${body.memberId})`);
+    return report;
   }
 
   async runMonthlyAutoSendTest() {

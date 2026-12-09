@@ -20,6 +20,11 @@ export class AppController {
     return this.appService.getStatus();
   }
 
+  @Get('monitor')
+  getMonitor() {
+    return this.appService.getSystemMonitor();
+  }
+
   @Get('members')
   getMembers() {
     return this.appService.getMembers();
