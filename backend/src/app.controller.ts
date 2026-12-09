@@ -1,10 +1,24 @@
-/* cspell:disable */
-import { Body, Controller, Delete, Get, Param, Patch, Post, Put, Query } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  Param,
+  Patch,
+  Post,
+  Put,
+  Query,
+} from '@nestjs/common';
 import { AppService } from './app.service';
 
 @Controller('api')
 export class AppController {
   constructor(private readonly appService: AppService) {}
+
+  @Get()
+  getStatus() {
+    return this.appService.getStatus();
+  }
 
   @Get('members')
   getMembers() {
@@ -22,19 +36,40 @@ export class AppController {
       monthlyGoal?: number;
       yearlyGoal?: number;
       serviceGroup?: string;
-      congregationId?: string;
-      assignedElderId?: string;
+      canUseTimer?: boolean;
+      canViewAllHours?: boolean;
+      canAssignParts?: boolean;
     },
   ) {
     return this.appService.createMember(body);
   }
 
-  @Patch('members/:id/elder')
-  setAssignedElder(
+  @Patch('members/:id')
+  updateMember(
     @Param('id') id: string,
-    @Body() body: { elderId: string | null },
+    @Body()
+    body: {
+      actorId?: string;
+      name?: string;
+      phone?: string;
+      role?: string;
+      monthlyGoal?: number;
+      yearlyGoal?: number;
+      serviceGroup?: string;
+      canUseTimer?: boolean;
+      canViewAllHours?: boolean;
+      canAssignParts?: boolean;
+    },
   ) {
-    return this.appService.setAssignedElder(id, body.elderId);
+    return this.appService.updateMember(id, body);
+  }
+
+  @Patch('members/:id/elder')
+  updateMemberElder(
+    @Param('id') id: string,
+    @Body() body: { elderId?: string | null },
+  ) {
+    return this.appService.updateMemberElder(id, body.elderId ?? null);
   }
 
   @Post('members/:id/permissions')
@@ -42,7 +77,7 @@ export class AppController {
     @Param('id') id: string,
     @Body()
     body: {
-      actorId?: string;
+      actorId: string;
       canUseTimer?: boolean;
       canViewAllHours?: boolean;
       canAssignParts?: boolean;
@@ -60,53 +95,13 @@ export class AppController {
     return this.appService.deleteMember(id, actorId, pin);
   }
 
-  @Get('field-notes')
-  getFieldNotes(@Query('memberId') memberId?: string) {
-    return this.appService.getFieldNotes(memberId);
-  }
-
-  @Post('field-notes')
-  createFieldNote(
-    @Body()
-    body: {
-      memberId: string;
-      type: 'revisita' | 'estudante';
-      personName: string;
-      place: string;
-      topicDiscussed?: string;
-      stoppedAt?: string;
-    },
-  ) {
-    return this.appService.createFieldNote(body);
-  }
-
-  @Put('field-notes/:id')
-  updateFieldNote(
-    @Param('id') id: string,
-    @Body()
-    body: {
-      type?: 'revisita' | 'estudante';
-      personName?: string;
-      place?: string;
-      topicDiscussed?: string;
-      stoppedAt?: string;
-    },
-  ) {
-    return this.appService.updateFieldNote(id, body);
-  }
-
-  @Delete('field-notes/:id')
-  deleteFieldNote(@Param('id') id: string) {
-    return this.appService.deleteFieldNote(id);
-  }
-
   @Post('timelogs/sync')
   syncTimeLogs(
     @Body()
     body: {
       memberId: string;
       logs: Array<{
-        id?: string;
+        id: string;
         date: string;
         durationSec: number;
         revisitas?: number;
@@ -114,7 +109,7 @@ export class AppController {
       }>;
     },
   ) {
-    return this.appService.syncTimeLogs(body.memberId, body.logs);
+    return this.appService.syncTimeLogs(body);
   }
 
   @Delete('timelogs/:id')
@@ -123,7 +118,7 @@ export class AppController {
   }
 
   @Post('reports/submit')
-  submitMonthlyReport(
+  submitReport(
     @Body()
     body: {
       memberId: string;
@@ -135,12 +130,12 @@ export class AppController {
       elderId?: string;
     },
   ) {
-    return this.appService.submitMonthlyReport(body);
+    return this.appService.submitReport(body);
   }
 
   @Post('reports/run-cron-test')
   runCronTest() {
-    return this.appService.dispatchMonthlyReportsOnFirstDay();
+    return this.appService.runMonthlyAutoSendTest();
   }
 
   @Get('assignments')
@@ -157,6 +152,7 @@ export class AppController {
       data: string;
       local: string;
       memberId: string;
+      actorId?: string;
     },
   ) {
     return this.appService.createAssignment(body);
@@ -185,7 +181,8 @@ export class AppController {
       chairman: string;
       openingPrayer: string;
       closingPrayer: string;
-      parts: unknown[];
+      parts?: unknown[];
+      actorId?: string;
     },
   ) {
     return this.appService.createMidweekMeeting(body);
@@ -200,7 +197,8 @@ export class AppController {
       chairman: string;
       openingPrayer: string;
       closingPrayer: string;
-      parts: unknown[];
+      parts?: unknown[];
+      actorId?: string;
     },
   ) {
     return this.appService.updateMidweekMeeting(id, body);
@@ -223,6 +221,7 @@ export class AppController {
       weekLabel: string;
       groupName: string;
       notes?: string | null;
+      actorId?: string;
     },
   ) {
     return this.appService.createCleaningSchedule(body);
@@ -231,5 +230,45 @@ export class AppController {
   @Delete('cleaning-schedules/:id')
   deleteCleaningSchedule(@Param('id') id: string) {
     return this.appService.deleteCleaningSchedule(id);
+  }
+
+  @Get('field-notes')
+  getFieldNotes(@Query('memberId') memberId?: string) {
+    return this.appService.getFieldNotes(memberId);
+  }
+
+  @Post('field-notes')
+  createFieldNote(
+    @Body()
+    body: {
+      memberId: string;
+      type: string;
+      personName: string;
+      place: string;
+      topicDiscussed?: string;
+      stoppedAt?: string;
+    },
+  ) {
+    return this.appService.createFieldNote(body);
+  }
+
+  @Put('field-notes/:id')
+  updateFieldNote(
+    @Param('id') id: string,
+    @Body()
+    body: {
+      type?: string;
+      personName?: string;
+      place?: string;
+      topicDiscussed?: string;
+      stoppedAt?: string;
+    },
+  ) {
+    return this.appService.updateFieldNote(id, body);
+  }
+
+  @Delete('field-notes/:id')
+  deleteFieldNote(@Param('id') id: string) {
+    return this.appService.deleteFieldNote(id);
   }
 }
