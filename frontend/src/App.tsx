@@ -102,6 +102,20 @@ interface CleaningScheduleItem {
   notes?: string | null;
 }
 
+interface CampoGrupoItem {
+  id: string;
+  nome: string;
+  descricao?: string;
+  servicoId?: string;
+}
+
+interface ServicoItem {
+  id: string;
+  nome: string;
+  descricao?: string;
+  gruposSaidaCampo?: CampoGrupoItem[];
+}
+
 interface MemberProfile {
   id: string;
   name: string;
@@ -123,6 +137,24 @@ const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:3000/api';
 const MES_ATUAL = '2026-12';
 const DIAS_NOVEMBRO = 30;
 const CENTRO_HORTO: [number, number] = [-9.9508, -67.8248];
+
+const SERVICOS_PADRAO: ServicoItem[] = [
+  {
+    id: 'srv-campo-geral',
+    nome: 'Saída de Campo',
+    descricao: 'Atividades regulares de campo e visitas',
+    gruposSaidaCampo: [
+      { id: 'grp-1', nome: 'Grupo 1 - Horto', descricao: 'Setor Horto Florestal', servicoId: 'srv-campo-geral' },
+      { id: 'grp-2', nome: 'Grupo 2 - Horto', descricao: 'Setor adjacente', servicoId: 'srv-campo-geral' },
+    ],
+  },
+  {
+    id: 'srv-limpeza',
+    nome: 'Limpeza e Manutenção',
+    descricao: 'Cuidados semanais com o salão e áreas comuns',
+    gruposSaidaCampo: [],
+  },
+];
 
 const SEMANAS_PADRAO_HOURGLASS: MidweekMeetingItem[] = [
   {
@@ -845,6 +877,25 @@ export default function App() {
   const [midweekMeetings, setMidweekMeetings] = useState<MidweekMeetingItem[]>([]);
   const [cleaningSchedules, setCleaningSchedules] = useState<CleaningScheduleItem[]>([]);
 
+  // Estados consolidados de Serviços e Grupos de Saída de Campo (1:N)
+  const [servicosList, setServicosList] = useState<ServicoItem[]>(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem('@horto:servicos_list') || 'null');
+      return Array.isArray(saved) && saved.length > 0 ? saved : SERVICOS_PADRAO;
+    } catch {
+      return SERVICOS_PADRAO;
+    }
+  });
+  const [subAbaServico, setSubAbaServico] = useState<'servicos' | 'grupos'>('servicos');
+  const [novoServicoNome, setNovoServicoNome] = useState('');
+  const [novoServicoDescricao, setNovoServicoDescricao] = useState('');
+  const [editingServicoId, setEditingServicoId] = useState<string | null>(null);
+  const [editServicoNome, setEditServicoNome] = useState('');
+  const [editServicoDescricao, setEditServicoDescricao] = useState('');
+  const [novoGrupoNome, setNovoGrupoNome] = useState('');
+  const [novoGrupoDescricao, setNovoGrupoDescricao] = useState('');
+  const [novoGrupoServicoId, setNovoGrupoServicoId] = useState<string>(SERVICOS_PADRAO[0].id);
+
   const [activeTab, setActiveTab] = useState<Tab>('inicio');
   const [scheduleSubTab, setScheduleSubTab] = useState<ScheduleSubTab>('meio_de_semana');
   const [selectedWeekIndex, setSelectedWeekIndex] = useState<number>(3);
@@ -1007,6 +1058,10 @@ export default function App() {
   useEffect(() => {
     membersRef.current = members;
   }, [members]);
+
+  useEffect(() => {
+    localStorage.setItem('@horto:servicos_list', JSON.stringify(servicosList));
+  }, [servicosList]);
 
   const centralizarMapaNoHorto = () => {
     setFocoMapa([...CENTRO_HORTO]);
@@ -1315,11 +1370,12 @@ export default function App() {
   const carregarDadosDoBanco = useCallback(
     async (ignorarSelecaoAutomatica = false) => {
       try {
-        const [resMembers, resAssignments, resMidweek, resCleaning] = await Promise.all([
+        const [resMembers, resAssignments, resMidweek, resCleaning, resServicos] = await Promise.all([
           fetch(`${API_URL}/members`),
           fetch(`${API_URL}/assignments`),
           fetch(`${API_URL}/midweek-meetings`),
           fetch(`${API_URL}/cleaning-schedules`),
+          fetch(`${API_URL}/servicos`).catch(() => null),
         ]);
 
         if (resMembers.ok && resAssignments.ok) {
@@ -1331,6 +1387,12 @@ export default function App() {
 
           if (resMidweek.ok) setMidweekMeetings(await resMidweek.json());
           if (resCleaning.ok) setCleaningSchedules(await resCleaning.json());
+          if (resServicos && resServicos.ok) {
+            const dadosSrv: ServicoItem[] = await resServicos.json();
+            if (Array.isArray(dadosSrv) && dadosSrv.length > 0) {
+              setServicosList(dadosSrv);
+            }
+          }
 
           setMembroDesignadoId((prev) => prev || listaMembros[0]?.id || '');
 
@@ -1405,6 +1467,206 @@ export default function App() {
   );
 
   const ancioesDisponiveis = members.filter((m) => isElderOrDev(m));
+
+  // Funções de Serviços e Grupos de Saída de Campo (1:N)
+  const criarServicoConsolidado = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!novoServicoNome.trim()) return;
+
+    const payload = {
+      nome: novoServicoNome.trim(),
+      descricao: novoServicoDescricao.trim() || undefined,
+    };
+
+    try {
+      const res = await fetch(`${API_URL}/servicos`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      if (res.ok) {
+        const criado: ServicoItem = await res.json();
+        setServicosList((prev) => [...prev, { ...criado, gruposSaidaCampo: criado.gruposSaidaCampo || [] }]);
+        setNovoGrupoServicoId(criado.id);
+        setNovoServicoNome('');
+        setNovoServicoDescricao('');
+        return;
+      }
+    } catch {
+      // Fallback local
+    }
+
+    const novoLocal: ServicoItem = {
+      id: crypto.randomUUID(),
+      nome: payload.nome,
+      descricao: payload.descricao,
+      gruposSaidaCampo: [],
+    };
+    setServicosList((prev) => [...prev, novoLocal]);
+    setNovoGrupoServicoId(novoLocal.id);
+    setNovoServicoNome('');
+    setNovoServicoDescricao('');
+  };
+
+  const iniciarEdicaoServico = (srv: ServicoItem) => {
+    setEditingServicoId(srv.id);
+    setEditServicoNome(srv.nome);
+    setEditServicoDescricao(srv.descricao || '');
+  };
+
+  const cancelarEdicaoServico = () => {
+    setEditingServicoId(null);
+    setEditServicoNome('');
+    setEditServicoDescricao('');
+  };
+
+  const salvarEdicaoServico = async (e: React.FormEvent, servicoId: string) => {
+    e.preventDefault();
+    if (!editServicoNome.trim()) return;
+
+    const payload = {
+      nome: editServicoNome.trim(),
+      descricao: editServicoDescricao.trim() || undefined,
+    };
+
+    try {
+      const res = await fetch(`${API_URL}/servicos/${servicoId}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      if (res.ok) {
+        const atualizado: ServicoItem = await res.json();
+        setServicosList((prev) =>
+          prev.map((srv) =>
+            srv.id === servicoId
+              ? {
+                  ...srv,
+                  nome: atualizado.nome ?? payload.nome,
+                  descricao: atualizado.descricao ?? payload.descricao,
+                }
+              : srv
+          )
+        );
+        cancelarEdicaoServico();
+        return;
+      }
+    } catch {
+      // Fallback local
+    }
+
+    setServicosList((prev) =>
+      prev.map((srv) =>
+        srv.id === servicoId
+          ? { ...srv, nome: payload.nome, descricao: payload.descricao }
+          : srv
+      )
+    );
+    cancelarEdicaoServico();
+  };
+
+  const removerServicoConsolidado = async (servicoId: string) => {
+    const alvo = servicosList.find((s) => s.id === servicoId);
+    const qtdGrupos = alvo?.gruposSaidaCampo?.length || 0;
+    const msgConfirmacao =
+      qtdGrupos > 0
+        ? `Apagar o serviço "${alvo?.nome}" e os seus ${qtdGrupos} grupo(s) vinculado(s)?`
+        : `Apagar o serviço "${alvo?.nome}"?`;
+
+    if (!window.confirm(msgConfirmacao)) return;
+
+    try {
+      await fetch(`${API_URL}/servicos/${servicoId}`, { method: 'DELETE' });
+    } catch {
+      // Fallback local
+    }
+
+    setServicosList((prev) => {
+      const restante = prev.filter((srv) => srv.id !== servicoId);
+      if (novoGrupoServicoId === servicoId) {
+        setNovoGrupoServicoId(restante[0]?.id || '');
+      }
+      return restante;
+    });
+
+    if (editingServicoId === servicoId) {
+      cancelarEdicaoServico();
+    }
+  };
+
+  const criarGrupoSaidaCampoConsolidado = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!novoGrupoNome.trim()) return;
+
+    const servicoAlvoId = novoGrupoServicoId || servicosList[0]?.id;
+    const payload = {
+      nome: novoGrupoNome.trim(),
+      descricao: novoGrupoDescricao.trim() || undefined,
+      servicoId: servicoAlvoId,
+    };
+
+    try {
+      const res = await fetch(`${API_URL}/servicos/grupos-saida-campo`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      if (res.ok) {
+        const grupoCriado: CampoGrupoItem = await res.json();
+        setServicosList((prev) =>
+          prev.map((srv) =>
+            srv.id === servicoAlvoId
+              ? { ...srv, gruposSaidaCampo: [...(srv.gruposSaidaCampo || []), grupoCriado] }
+              : srv
+          )
+        );
+        setNovoGrupoNome('');
+        setNovoGrupoDescricao('');
+        return;
+      }
+    } catch {
+      // Fallback local
+    }
+
+    const grupoLocal: CampoGrupoItem = {
+      id: crypto.randomUUID(),
+      nome: payload.nome,
+      descricao: payload.descricao,
+      servicoId: servicoAlvoId,
+    };
+    setServicosList((prev) =>
+      prev.map((srv) =>
+        srv.id === servicoAlvoId
+          ? { ...srv, gruposSaidaCampo: [...(srv.gruposSaidaCampo || []), grupoLocal] }
+          : srv
+      )
+    );
+    setNovoGrupoNome('');
+    setNovoGrupoDescricao('');
+  };
+
+  const removerGrupoSaidaCampoConsolidado = async (servicoId: string, grupoId: string) => {
+    try {
+      await fetch(`${API_URL}/servicos/grupos-saida-campo/${grupoId}`, { method: 'DELETE' });
+    } catch {
+      // Fallback local
+    }
+    setServicosList((prev) =>
+      prev.map((srv) =>
+        srv.id === servicoId
+          ? { ...srv, gruposSaidaCampo: (srv.gruposSaidaCampo || []).filter((g) => g.id !== grupoId) }
+          : srv
+      )
+    );
+  };
+
+  const todosGruposCampo = servicosList.flatMap((srv) =>
+    (srv.gruposSaidaCampo || []).map((grp) => ({
+      ...grp,
+      servicoId: srv.id,
+      servicoNome: srv.nome,
+    }))
+  );
 
   const alternarParticipacaoPregacao = (valor: boolean) => {
     if (!currentUser) return;
@@ -3844,7 +4106,251 @@ export default function App() {
               )}
 
               {scheduleSubTab === 'servico' && (
-                <div className="space-y-3">
+                <div className="space-y-4">
+                  {/* Sub-abas consolidadas: Serviços e Grupos de Saída de Campo */}
+                  <div className={`rounded-2xl p-3.5 border space-y-3 ${cardStyle}`}>
+                    <div className="flex items-center justify-between gap-2">
+                      <div>
+                        <span className="text-[10px] uppercase tracking-widest text-emerald-400 font-extrabold block">
+                          Módulo Consolidado • 1:N
+                        </span>
+                        <strong className="text-xs text-white">
+                          Serviços e Grupos de Saída de Campo
+                        </strong>
+                      </div>
+                      <div className="flex gap-1 bg-[#121A13]/70 p-1 rounded-xl border border-[#2F4231]">
+                        <button
+                          type="button"
+                          onClick={() => setSubAbaServico('servicos')}
+                          className={`px-2.5 py-1 rounded-lg text-[11px] font-bold cursor-pointer transition ${
+                            subAbaServico === 'servicos'
+                              ? 'bg-[#466044] text-white'
+                              : 'text-[#A5B8A3]'
+                          }`}
+                        >
+                          Serviços ({servicosList.length})
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setSubAbaServico('grupos')}
+                          className={`px-2.5 py-1 rounded-lg text-[11px] font-bold cursor-pointer transition ${
+                            subAbaServico === 'grupos'
+                              ? 'bg-[#466044] text-white'
+                              : 'text-[#A5B8A3]'
+                          }`}
+                        >
+                          Grupos Campo ({todosGruposCampo.length})
+                        </button>
+                      </div>
+                    </div>
+
+                    {subAbaServico === 'servicos' ? (
+                      <div className="space-y-3 text-xs">
+                        {podeEnviarDesignacoes && (
+                          <form
+                            onSubmit={criarServicoConsolidado}
+                            className="p-2.5 rounded-xl bg-[#121A13]/50 border border-[#2F4231] space-y-2"
+                          >
+                            <input
+                              type="text"
+                              required
+                              placeholder="Nome do Serviço (ex: Saída de Campo)"
+                              value={novoServicoNome}
+                              onChange={(e) => setNovoServicoNome(e.target.value)}
+                              className="w-full p-2 rounded-lg bg-[#121A13] border border-[#3A523D] text-white"
+                            />
+                            <input
+                              type="text"
+                              placeholder="Descrição (opcional)"
+                              value={novoServicoDescricao}
+                              onChange={(e) => setNovoServicoDescricao(e.target.value)}
+                              className="w-full p-2 rounded-lg bg-[#121A13] border border-[#3A523D] text-white"
+                            />
+                            <button
+                              type="submit"
+                              className="w-full py-2 rounded-lg font-bold bg-[#466044] hover:bg-[#537150] text-white cursor-pointer"
+                            >
+                              + Adicionar Serviço
+                            </button>
+                          </form>
+                        )}
+
+                        <div className="space-y-2">
+                          {servicosList.map((srv) => {
+                            const estaEditando = editingServicoId === srv.id;
+
+                            return (
+                              <div
+                                key={srv.id}
+                                className="p-3 rounded-xl bg-[#121A13]/45 border border-[#2F4231] space-y-2"
+                              >
+                                {estaEditando ? (
+                                  <form
+                                    onSubmit={(e) => salvarEdicaoServico(e, srv.id)}
+                                    className="space-y-2"
+                                  >
+                                    <input
+                                      type="text"
+                                      required
+                                      value={editServicoNome}
+                                      onChange={(e) => setEditServicoNome(e.target.value)}
+                                      placeholder="Nome do Serviço"
+                                      className="w-full p-2 rounded-lg bg-[#121A13] border border-[#3A523D] text-white"
+                                    />
+                                    <input
+                                      type="text"
+                                      value={editServicoDescricao}
+                                      onChange={(e) => setEditServicoDescricao(e.target.value)}
+                                      placeholder="Descrição (opcional)"
+                                      className="w-full p-2 rounded-lg bg-[#121A13] border border-[#3A523D] text-white"
+                                    />
+                                    <div className="flex gap-1.5">
+                                      <button
+                                        type="submit"
+                                        className="flex-1 py-1.5 rounded-lg font-bold bg-[#466044] hover:bg-[#537150] text-white cursor-pointer"
+                                      >
+                                        💾 Salvar
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={cancelarEdicaoServico}
+                                        className="px-3 py-1.5 rounded-lg font-bold bg-[#253526] hover:bg-[#314733] text-[#A5B8A3] border border-[#3A523D] cursor-pointer"
+                                      >
+                                        Cancelar
+                                      </button>
+                                    </div>
+                                  </form>
+                                ) : (
+                                  <>
+                                    <div className="flex justify-between items-start gap-2">
+                                      <div>
+                                        <strong className="text-sm text-white block">{srv.nome}</strong>
+                                        {srv.descricao && (
+                                          <p className="text-[11px] opacity-80 mt-0.5">{srv.descricao}</p>
+                                        )}
+                                      </div>
+
+                                      <div className="flex items-center gap-1.5 shrink-0">
+                                        <span className="text-[10px] px-2 py-0.5 rounded-full bg-emerald-950 text-emerald-300 border border-emerald-700 font-bold">
+                                          {(srv.gruposSaidaCampo || []).length} grupo(s)
+                                        </span>
+
+                                        {podeEnviarDesignacoes && (
+                                          <>
+                                            <button
+                                              type="button"
+                                              onClick={() => iniciarEdicaoServico(srv)}
+                                              className="px-2 py-0.5 rounded bg-[#253526] hover:bg-[#314733] text-white border border-[#4A634C] text-[10px] font-bold cursor-pointer"
+                                            >
+                                              ✏️ Editar
+                                            </button>
+                                            <button
+                                              type="button"
+                                              onClick={() => removerServicoConsolidado(srv.id)}
+                                              className="px-2 py-1 rounded bg-red-950/90 hover:bg-red-900 text-red-200 border border-red-800/70 text-[10px] font-bold cursor-pointer"
+                                            >
+                                              🗑️
+                                            </button>
+                                          </>
+                                        )}
+                                      </div>
+                                    </div>
+
+                                    {(srv.gruposSaidaCampo || []).length > 0 && (
+                                      <div className="flex flex-wrap gap-1.5 pt-1">
+                                        {(srv.gruposSaidaCampo || []).map((grp) => (
+                                          <span
+                                            key={grp.id}
+                                            className="text-[10px] px-2 py-0.5 rounded-full bg-[#233325] text-emerald-200 border border-[#3A523D]"
+                                          >
+                                            🌿 {grp.nome}
+                                          </span>
+                                        ))}
+                                      </div>
+                                    )}
+                                  </>
+                                )}
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="space-y-3 text-xs">
+                        {podeEnviarDesignacoes && (
+                          <form
+                            onSubmit={criarGrupoSaidaCampoConsolidado}
+                            className="p-2.5 rounded-xl bg-[#121A13]/50 border border-[#2F4231] space-y-2"
+                          >
+                            <select
+                              value={novoGrupoServicoId}
+                              onChange={(e) => setNovoGrupoServicoId(e.target.value)}
+                              className="w-full p-2 rounded-lg bg-[#121A13] border border-[#3A523D] text-white"
+                            >
+                              {servicosList.map((srv) => (
+                                <option key={srv.id} value={srv.id}>
+                                  Serviço: {srv.nome}
+                                </option>
+                              ))}
+                            </select>
+                            <input
+                              type="text"
+                              required
+                              placeholder="Nome do Grupo de Saída de Campo"
+                              value={novoGrupoNome}
+                              onChange={(e) => setNovoGrupoNome(e.target.value)}
+                              className="w-full p-2 rounded-lg bg-[#121A13] border border-[#3A523D] text-white"
+                            />
+                            <input
+                              type="text"
+                              placeholder="Observações / ponto de saída (opcional)"
+                              value={novoGrupoDescricao}
+                              onChange={(e) => setNovoGrupoDescricao(e.target.value)}
+                              className="w-full p-2 rounded-lg bg-[#121A13] border border-[#3A523D] text-white"
+                            />
+                            <button
+                              type="submit"
+                              className="w-full py-2 rounded-lg font-bold bg-[#466044] hover:bg-[#537150] text-white cursor-pointer"
+                            >
+                              + Adicionar Grupo de Saída de Campo
+                            </button>
+                          </form>
+                        )}
+
+                        <div className="space-y-2">
+                          {todosGruposCampo.map((grp) => (
+                            <div
+                              key={grp.id}
+                              className="p-3 rounded-xl bg-[#121A13]/45 border border-[#2F4231] flex justify-between items-center gap-2"
+                            >
+                              <div>
+                                <strong className="text-white block">{grp.nome}</strong>
+                                <span className="text-[10px] text-emerald-300 block">
+                                  Serviço: {grp.servicoNome}
+                                </span>
+                                {grp.descricao && (
+                                  <span className="text-[11px] opacity-80 block mt-0.5">
+                                    {grp.descricao}
+                                  </span>
+                                )}
+                              </div>
+                              {podeEnviarDesignacoes && (
+                                <button
+                                  type="button"
+                                  onClick={() => removerGrupoSaidaCampoConsolidado(grp.servicoId, grp.id)}
+                                  className="px-2 py-1 rounded bg-red-950/90 hover:bg-red-900 text-red-200 border border-red-800/70 text-[10px] font-bold cursor-pointer shrink-0"
+                                >
+                                  🗑️
+                                </button>
+                              )}
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Escala de Limpeza existente na aba Serviço */}
                   <div className="flex justify-between items-center">
                     <h2 className="text-xs uppercase tracking-widest text-[#8FA38B] font-bold">
                       Limpeza da Semana ({cleaningSchedules.length})
@@ -4380,7 +4886,7 @@ export default function App() {
                                 {membroPioneiro && (
                                   <>
                                     {' '}
-                                    • Total: <strong>{horasMembro}h</strong>
+- Total: <strong>{horasMembro}h</strong>
                                   </>
                                 )}
                               </span>
