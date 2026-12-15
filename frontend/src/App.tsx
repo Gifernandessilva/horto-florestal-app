@@ -76,12 +76,22 @@ interface MidweekMeetingItem {
 }
 
 interface PersonPartHistoryItem {
+  id?: string;
   weekLabel: string;
   meetingDate: string;
   section: string;
   partTitle: string;
   roleType: 'Publicador' | 'Ajudante';
   partner?: string;
+}
+
+interface ManualPartHistoryRecord {
+  id: string;
+  personName: string;
+  dateStr: string;
+  partTitle: string;
+  roleType: 'Publicador' | 'Ajudante';
+  partner?: string | null;
 }
 
 interface WeekendScheduleData {
@@ -144,12 +154,12 @@ interface MemberProfile {
 
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:3000';
 const MES_ATUAL = '2026-12';
-const DIAS_NOVEMBRO = 30;
+const DIAS_MES = 31;
 const CENTRO_HORTO: [number, number] = [-9.9508, -67.8248];
 
 const MEMBRO_FALLBACK_PADRAO: MemberProfile = {
   id: 'local-default-member',
-  name: 'Membro Padrão',
+  name: 'Administrador',
   phone: '',
   pin: '',
   role: 'DESENVOLVEDOR+PIONEIRO_REGULAR',
@@ -158,385 +168,25 @@ const MEMBRO_FALLBACK_PADRAO: MemberProfile = {
   canUseTimer: true,
   canViewAllHours: true,
   canAssignParts: true,
-  serviceGroup: 'Grupo 1 - Horto',
+  serviceGroup: 'Sem grupo',
   timeLogs: [],
   monthlyReports: [],
 };
 
-const SERVICOS_PADRAO: ServicoItem[] = [
-  {
-    id: 'srv-campo-geral',
-    nome: 'Saída de Campo',
-    descricao: 'Atividades regulares de campo e visitas',
-    gruposSaidaCampo: [
-      { id: 'grp-1', nome: 'Grupo 1 - Horto', descricao: 'Setor Horto Florestal', servicoId: 'srv-campo-geral' },
-      { id: 'grp-2', nome: 'Grupo 2 - Horto', descricao: 'Setor adjacente', servicoId: 'srv-campo-geral' },
-    ],
-  },
-  {
-    id: 'srv-limpeza',
-    nome: 'Limpeza e Manutenção',
-    descricao: 'Cuidados semanais com o salão e áreas comuns',
-    gruposSaidaCampo: [],
-  },
-];
+const SERVICOS_PADRAO: ServicoItem[] = [];
 
-const SEMANAS_PADRAO_HOURGLASS: MidweekMeetingItem[] = [
-  {
-    id: 'preset-2-8-nov',
-    weekLabel: '2–8 de nov. de 2026',
-    chairman: 'Marcos Silva',
-    openingPrayer: 'Wdeyverson M. de Freitas',
-    closingPrayer: 'Taylisson Mesquita',
-    partsJson: JSON.stringify([
-      {
-        section: 'Cabecalho',
-        title: 'quarta-feira, 4 de novembro de 2026 • JEREMIAS 50-51',
-        description: 'Cântico 20: Você vai dar a eles o que precisam',
-        assignee: 'Cântico 54: “Este é o caminho”',
-      },
-      {
-        section: 'TESOUROS DA PALAVRA DE DEUS',
-        title: '1. Jeová humilha os orgulhosos (10 min)',
-        assignee: 'Marcos Silva',
-      },
-      {
-        section: 'TESOUROS DA PALAVRA DE DEUS',
-        title: '2. Joias espirituais (10 min)',
-        assignee: 'Wdeyverson M. de Freitas',
-      },
-      {
-        section: 'TESOUROS DA PALAVRA DE DEUS',
-        title: '3. Leitura da Bíblia (4 min) Jer. 50:1-16 (th lição 8)',
-        assignee: 'James',
-      },
-      {
-        section: 'FAÇA SEU MELHOR NO MINISTÉRIO',
-        title: '4. Iniciando conversas (3 min)',
-        description: 'DE CASA EM CASA. Comece uma conversa amigável. (lmd lição 2 ponto 3)',
-        assignee: 'Camila Medeiros',
-        assistant: 'Léia',
-      },
-      {
-        section: 'FAÇA SEU MELHOR NO MINISTÉRIO',
-        title: '5. Cultivando o interesse (4 min)',
-        description: 'TESTEMUNHO INFORMAL. Faça uma revisita. (lmd lição 7 ponto 4)',
-        assignee: 'Rose Peres',
-        assistant: 'Marta Silva',
-      },
-      {
-        section: 'FAÇA SEU MELHOR NO MINISTÉRIO',
-        title: '6. Discurso (5 min)',
-        description: 'Tema: Confie no julgamento de Jeová. (th lição 14)',
-        assignee: 'Taylisson Mesquita',
-      },
-      {
-        section: 'NOSSA VIDA CRISTÃ',
-        title: 'Cântico 38: Jeová te dará força',
-        assignee: '',
-      },
-      {
-        section: 'NOSSA VIDA CRISTÃ',
-        title: '7. Necessidades locais (15 min) Consideração.',
-        assignee: 'Aquiles A. de Oliveira',
-      },
-      {
-        section: 'NOSSA VIDA CRISTÃ',
-        title: '8. Estudo bíblico de congregação (30 min)',
-        description: 'wcg cap. 15',
-        assignee: 'Marcos Silva',
-        assistant: 'Júlio César',
-      },
-      {
-        section: 'ÁUDIO/VÍDEO & INDICADORES',
-        title: 'Áudio',
-        assignee: 'Anselmo',
-        assistant: 'Áudio e Vídeo',
-      },
-      {
-        section: 'ÁUDIO/VÍDEO & INDICADORES',
-        title: 'Microfone Volante',
-        assignee: 'James',
-        assistant: 'Palco e Microfone',
-        description: 'Gabriel S. Aguiar|Microfone',
-      },
-      {
-        section: 'ÁUDIO/VÍDEO & INDICADORES',
-        title: 'Indicador',
-        assignee: 'Jesuino',
-        assistant: 'Interno',
-        description: 'Edgard|Externo',
-      },
-    ]),
-  },
-  {
-    id: 'preset-9-15-nov',
-    weekLabel: '9–15 de nov. de 2026',
-    chairman: 'Aquiles A. de Oliveira',
-    openingPrayer: 'Djonata Bertolini',
-    closingPrayer: 'Valderimar C. Monteiro',
-    partsJson: JSON.stringify([
-      {
-        section: 'Cabecalho',
-        title: 'quarta-feira, 11 de novembro de 2026 • JEREMIAS 52',
-        description: 'Cântico 24: Venha ao monte de Jeová',
-        assignee: 'Cântico 61: Avancem, Testemunhas!',
-      },
-      {
-        section: 'TESOUROS DA PALAVRA DE DEUS',
-        title: '1. O cumprimento da Palavra de Jeová (10 min)',
-        assignee: 'Djonata Bertolini',
-      },
-      {
-        section: 'TESOUROS DA PALAVRA DE DEUS',
-        title: '2. Joias espirituais (10 min)',
-        assignee: 'Taylisson Mesquita',
-      },
-      {
-        section: 'TESOUROS DA PALAVRA DE DEUS',
-        title: '3. Leitura da Bíblia (4 min) Jer. 52:1-16 (th lição 9)',
-        assignee: 'Sandro',
-      },
-      {
-        section: 'FAÇA SEU MELHOR NO MINISTÉRIO',
-        title: '4. Iniciando conversas (3 min)',
-        description: 'TESTEMUNHO PÚBLICO. Use o carrinho ou mostruário. (lmd lição 3 ponto 4)',
-        assignee: 'Leila',
-        assistant: 'Izaltina G. Coelho',
-      },
-      {
-        section: 'FAÇA SEU MELHOR NO MINISTÉRIO',
-        title: '5. Cultivando o interesse (4 min)',
-        description: 'DE CASA EM CASA. Mostre como funciona um estudo bíblico. (lmd lição 9 ponto 3)',
-        assignee: 'Camila Medeiros',
-        assistant: 'Vangela S. dos Santos',
-      },
-      {
-        section: 'FAÇA SEU MELHOR NO MINISTÉRIO',
-        title: '6. Fazendo discípulos (5 min)',
-        description: 'Ajude o estudante a se preparar para a reunião. (th lição 11)',
-        assignee: 'Wdeyverson M. de Freitas',
-        assistant: 'Reginaldo',
-      },
-      {
-        section: 'NOSSA VIDA CRISTÃ',
-        title: 'Cântico 85: Recebam uns aos outros',
-        assignee: '',
-      },
-      {
-        section: 'NOSSA VIDA CRISTÃ',
-        title: '7. Mantenha a lealdade sob provação (15 min) Consideração.',
-        assignee: 'Valderimar C. Monteiro',
-      },
-      {
-        section: 'NOSSA VIDA CRISTÃ',
-        title: '8. Estudo bíblico de congregação (30 min)',
-        description: 'wcg cap. 16',
-        assignee: 'Aquiles A. de Oliveira',
-        assistant: 'Anselmo',
-      },
-      {
-        section: 'ÁUDIO/VÍDEO & INDICADORES',
-        title: 'Áudio',
-        assignee: 'Wdeyverson M. de Freitas',
-        assistant: 'Áudio e Vídeo',
-      },
-      {
-        section: 'ÁUDIO/VÍDEO & INDICADORES',
-        title: 'Microfone Volante',
-        assignee: 'Júlio César',
-        assistant: 'Palco e Microfone',
-        description: 'Reginaldo|Microfone',
-      },
-      {
-        section: 'ÁUDIO/VÍDEO & INDICADORES',
-        title: 'Indicador',
-        assignee: 'Manoel',
-        assistant: 'Interno',
-        description: 'Sandro|Externo',
-      },
-    ]),
-  },
-  {
-    id: 'preset-16-22-nov',
-    weekLabel: '16–22 de nov. de 2026',
-    chairman: 'Taylisson Mesquita',
-    openingPrayer: 'Taylisson Mesquita',
-    closingPrayer: 'Wdeyverson M. de Freitas',
-    partsJson: JSON.stringify([
-      {
-        section: 'Cabecalho',
-        title: 'quarta-feira, 18 de novembro de 2026 • LAMENTAÇÕES 1-2',
-        description: 'Cântico 28: Quem pode ser amigo de Jeová?',
-        assignee: 'Cântico 92: Um lugar que leva teu nome',
-      },
-      {
-        section: 'TESOUROS DA PALAVRA DE DEUS',
-        title: '1. Uma reação compreensível diante de uma terrível perda (10 min)',
-        assignee: 'Valderimar C. Monteiro',
-      },
-      {
-        section: 'TESOUROS DA PALAVRA DE DEUS',
-        title: '2. Joias espirituais (10 min)',
-        assignee: 'Djonata Bertolini',
-      },
-      {
-        section: 'TESOUROS DA PALAVRA DE DEUS',
-        title: '3. Leitura da Bíblia (4 min) Lam. 1:8-18 (th lição 10)',
-        assignee: 'James',
-      },
-      {
-        section: 'FAÇA SEU MELHOR NO MINISTÉRIO',
-        title: '4. Iniciando conversas (3 min)',
-        description: 'TESTEMUNHO INFORMAL. Comece uma conversa amigável com uma pessoa. A conversa termina antes de você conseguir dar testemunho. (lmd lição 2 ponto 4)',
-        assignee: 'Camila Medeiros',
-        assistant: 'Vangela S. dos Santos',
-      },
-      {
-        section: 'FAÇA SEU MELHOR NO MINISTÉRIO',
-        title: '5. Cultivando o interesse (4 min)',
-        description: 'TESTEMUNHO PÚBLICO. Use um vídeo do Kit de Ensino e ofereça um estudo bíblico. (lmd lição 9 ponto 4)',
-        assignee: 'Camila Medeiros',
-        assistant: 'Léia',
-      },
-      {
-        section: 'FAÇA SEU MELHOR NO MINISTÉRIO',
-        title: '6. O que você diria? (5 min) Consideração.',
-        description: 'DE CASA EM CASA. Faça um resumo da lmd lição 1 ponto 4b. Mostre a imagem. Depois, pergunte',
-        assignee: 'Taylisson Mesquita',
-      },
-      {
-        section: 'NOSSA VIDA CRISTÃ',
-        title: 'Cântico 90: “Encorajando uns aos outros”',
-        assignee: '',
-      },
-      {
-        section: 'NOSSA VIDA CRISTÃ',
-        title: '7. Não se esqueça de nossos irmãos e irmãs inativos (15 min) Consideração.',
-        assignee: 'Aquiles A. de Oliveira',
-      },
-      {
-        section: 'NOSSA VIDA CRISTÃ',
-        title: '8. Estudo bíblico de congregação (30 min)',
-        description: 'wcg cap. 17',
-        assignee: 'Wdeyverson M. de Freitas',
-        assistant: 'Reginaldo',
-      },
-      {
-        section: 'ÁUDIO/VÍDEO & INDICADORES',
-        title: 'Áudio',
-        assignee: 'Anselmo',
-        assistant: 'Áudio e Vídeo',
-      },
-      {
-        section: 'ÁUDIO/VÍDEO & INDICADORES',
-        title: 'Microfone Volante',
-        assignee: 'James',
-        assistant: 'Palco e Microfone',
-        description: 'Gabriel S. Aguiar|Microfone',
-      },
-      {
-        section: 'ÁUDIO/VÍDEO & INDICADORES',
-        title: 'Indicador',
-        assignee: 'Jesuino',
-        assistant: 'Interno',
-        description: 'Edgard|Externo',
-      },
-    ]),
-  },
-  {
-    id: 'preset-7-13-dez',
-    weekLabel: '7–13 de dez. de 2026',
-    chairman: 'Taylisson Mesquita',
-    openingPrayer: 'Marcos Silva',
-    closingPrayer: 'Wdeyverson M. de Freitas',
-    partsJson: JSON.stringify([
-      {
-        section: 'Cabecalho',
-        title: 'quarta-feira, 9 de dezembro de 2026 • EZEQUIEL 1-2',
-        description: 'Cântico 12: Jeová, o Deus Todo-Poderoso',
-        assignee: 'Cântico 18: A nossa vida cristã',
-      },
-      {
-        section: 'TESOUROS DA PALAVRA DE DEUS',
-        title: '1. O que a visão da carruagem de Jeová ensina (10 min)',
-        assignee: 'Marcos Silva',
-      },
-      {
-        section: 'TESOUROS DA PALAVRA DE DEUS',
-        title: '2. Joias espirituais (10 min)',
-        assignee: 'Wdeyverson M. de Freitas',
-      },
-      {
-        section: 'TESOUROS DA PALAVRA DE DEUS',
-        title: '3. Leitura da Bíblia (4 min) Eze. 1:1-14 (th lição 11)',
-        assignee: 'James',
-      },
-      {
-        section: 'FAÇA SEU MELHOR NO MINISTÉRIO',
-        title: '4. Iniciando conversas (3 min)',
-        description: 'DE CASA EM CASA. Mostre como o site jw.org ajuda.',
-        assignee: 'Camila Medeiros',
-        assistant: 'Léia',
-      },
-      {
-        section: 'NOSSA VIDA CRISTÃ',
-        title: '7. Necessidades locais (15 min) Consideração.',
-        assignee: 'Taylisson Mesquita',
-      },
-      {
-        section: 'NOSSA VIDA CRISTÃ',
-        title: '8. Estudo bíblico de congregação (30 min)',
-        description: 'wcg cap. 18',
-        assignee: 'Marcos Silva',
-        assistant: 'Júlio César',
-      },
-    ]),
-  },
-];
+const SEMANAS_PADRAO_HOURGLASS: MidweekMeetingItem[] = [];
 
-const PROGRAMACAO_FIM_DE_SEMANA_PADRAO: Record<string, WeekendScheduleData> = {
-  '7-13': {
-    weekKey: '7-13',
-    meetingDate: 'sábado, 12 de dezembro de 2026',
-    chairman: 'Taylisson Mesquita',
-    publicTalkTitle: 'Não caia nas armadilhas de Satanás',
-    publicTalkSpeaker: 'Andreice Neri',
-    publicTalkOrigin: 'Sobral - Rio Branco AC',
-    watchtowerSongStart: 'Cântico 46: Obrigado, Jeová!',
-    watchtowerTitle: 'Mostre que você é grato — Por que e como?',
-    watchtowerReader: 'Reginaldo',
-    watchtowerSongEnd: 'Cântico 139: Imagine a si mesmo no Paraíso',
-    awaySpeaker: 'Wdeyverson M. de Freitas',
-    awayLocation: 'Sobral - Rio Branco AC',
-    awayDateTime: 'sábado, 12 de dezembro de 2026 às 19:30',
-    awayTalkTitle: 'Seja liberto deste mundo em escuridão (#162)',
-    audioPerson: 'Anselmo',
-    mics: [
-      { name: 'James', role: 'Palco e Microfone' },
-      { name: 'Luis Henrique', role: 'Microfone' },
-    ],
-    attendants: [
-      { name: 'Sandro', role: 'Interno' },
-      { name: 'Jesuino', role: 'Externo' },
-    ],
-  },
-};
+const PROGRAMACAO_FIM_DE_SEMANA_PADRAO: Record<string, WeekendScheduleData> = {};
 
-const HORAS_BASE_POR_DIA: Record<number, number> = {
-  2: 2,
-  5: 4.0,
-  9: 3.0,
-  12: 4.5,
-  16: 3.0,
-};
+const HORAS_BASE_POR_DIA: Record<number, number> = {};
 
 function normalizeWeekKey(label: string): string {
   const nums = label.match(/\d+/g);
   if (nums && nums.length >= 2) {
     return `${nums[0]}-${nums[1]}`;
   }
-  return label.trim().toLowerCase();
+  return label.trim().toLowerCase() || 'semana-atual';
 }
 
 function formatWeekTwoLines(label: string): { top: string; bottom?: string } {
@@ -975,14 +625,7 @@ export default function App() {
   const [midweekMeetings, setMidweekMeetings] = useState<MidweekMeetingItem[]>([]);
   const [cleaningSchedules, setCleaningSchedules] = useState<CleaningScheduleItem[]>([]);
 
-  const [servicosList, setServicosList] = useState<ServicoItem[]>(() => {
-    try {
-      const saved = JSON.parse(localStorage.getItem('@horto:servicos_list') || 'null');
-      return Array.isArray(saved) ? saved : SERVICOS_PADRAO;
-    } catch {
-      return SERVICOS_PADRAO;
-    }
-  });
+  const [servicosList, setServicosList] = useState<ServicoItem[]>(SERVICOS_PADRAO);
   const [subAbaServico, setSubAbaServico] = useState<'servicos' | 'grupos'>('servicos');
   const [novoServicoNome, setNovoServicoNome] = useState('');
   const [novoServicoDescricao, setNovoServicoDescricao] = useState('');
@@ -995,10 +638,18 @@ export default function App() {
 
   const [selectedHistoryPerson, setSelectedHistoryPerson] = useState<string>('');
   const [historySearchTerm, setHistorySearchTerm] = useState<string>('');
+  const [manualPartsHistory, setManualPartsHistory] = useState<ManualPartHistoryRecord[]>([]);
+  const [showManualHistoryForm, setShowManualHistoryForm] = useState(false);
+  const [histPersonName, setHistPersonName] = useState('');
+  const [histDateStr, setHistDateStr] = useState('');
+  const [histPartTitle, setHistPartTitle] = useState('');
+  const [histRoleType, setHistRoleType] = useState<'Publicador' | 'Ajudante'>('Publicador');
+  const [histPartner, setHistPartner] = useState('');
+  const [savingManualHistory, setSavingManualHistory] = useState(false);
 
   const [activeTab, setActiveTab] = useState<Tab>('inicio');
   const [scheduleSubTab, setScheduleSubTab] = useState<ScheduleSubTab>('meio_de_semana');
-  const [selectedWeekIndex, setSelectedWeekIndex] = useState<number>(3);
+  const [selectedWeekIndex, setSelectedWeekIndex] = useState<number>(0);
   const [showWeekModal, setShowWeekModal] = useState<boolean>(false);
   const [switchingWeek, setSwitchingWeek] = useState<boolean>(false);
 
@@ -1044,14 +695,14 @@ export default function App() {
   const [newDesignation, setNewDesignation] = useState('NENHUMA');
   const [newModality, setNewModality] = useState('PUBLICADOR');
   const [newGoal, setNewGoal] = useState(0);
-  const [newGroup, setNewGroup] = useState('Grupo 1 - Horto');
+  const [newGroup, setNewGroup] = useState('');
 
   const [editingMemberId, setEditingMemberId] = useState<string | null>(null);
   const [editMemberName, setEditMemberName] = useState('');
   const [editMemberDesignation, setEditMemberDesignation] = useState('NENHUMA');
   const [editMemberModality, setEditMemberModality] = useState('PUBLICADOR');
   const [editMemberGoal, setEditMemberGoal] = useState(0);
-  const [editMemberGroup, setEditMemberGroup] = useState('Grupo 1 - Horto');
+  const [editMemberGroup, setEditMemberGroup] = useState('');
   const [savingMemberEdit, setSavingMemberEdit] = useState(false);
 
   const [memberToDeleteId, setMemberToDeleteId] = useState<string | null>(null);
@@ -1075,7 +726,7 @@ export default function App() {
       return [];
     }
   });
-  const [diaSelecionadoCalendario, setDiaSelecionadoCalendario] = useState<number>(2);
+  const [diaSelecionadoCalendario, setDiaSelecionadoCalendario] = useState<number>(1);
 
   const [horasAjustadasPorMembro, setHorasAjustadasPorMembro] = useState<
     Record<string, Record<number, number>>
@@ -1110,18 +761,18 @@ export default function App() {
 
   const [showNewMidweekForm, setShowNewMidweekForm] = useState(false);
   const [editingMidweekId, setEditingMidweekId] = useState<string | null>(null);
-  const [mwWeekLabel, setMwWeekLabel] = useState('7–13 de dez. de 2026');
-  const [mwMeetingDay, setMwMeetingDay] = useState('quarta-feira, 9 de dezembro de 2026');
-  const [mwBibleReading, setMwBibleReading] = useState('EZEQUIEL 1-2');
-  const [mwOpeningSong, setMwOpeningSong] = useState('Cântico 12: Jeová, o Deus Todo-Poderoso');
-  const [mwClosingSong, setMwClosingSong] = useState('Cântico 18: A nossa vida cristã');
+  const [mwWeekLabel, setMwWeekLabel] = useState('');
+  const [mwMeetingDay, setMwMeetingDay] = useState('');
+  const [mwBibleReading, setMwBibleReading] = useState('');
+  const [mwOpeningSong, setMwOpeningSong] = useState('');
+  const [mwClosingSong, setMwClosingSong] = useState('');
   const [mwChairman, setMwChairman] = useState('');
   const [mwOpeningPrayer, setMwOpeningPrayer] = useState('');
   const [mwClosingPrayer, setMwClosingPrayer] = useState('');
 
   const [showNewCleaningForm, setShowNewCleaningForm] = useState(false);
   const [cleanWeekLabel, setCleanWeekLabel] = useState('');
-  const [cleanGroupName, setCleanGroupName] = useState('Grupo 1 - Horto');
+  const [cleanGroupName, setCleanGroupName] = useState('');
   const [cleanNotes, setCleanNotes] = useState('');
 
   const [observacoesRelatorio, setObservacoesRelatorio] = useState('');
@@ -1144,8 +795,8 @@ export default function App() {
 
   const [isRunning, setIsRunning] = useState(false);
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
-  const [revisitas, setRevisitas] = useState(2);
-  const [estudos, setEstudos] = useState(1);
+  const [revisitas, setRevisitas] = useState(0);
+  const [estudos, setEstudos] = useState(0);
 
   const [sessions, setSessions] = useState<TimeSession[]>(() => {
     try {
@@ -1158,10 +809,6 @@ export default function App() {
   useEffect(() => {
     membersRef.current = members;
   }, [members]);
-
-  useEffect(() => {
-    localStorage.setItem('@horto:servicos_list', JSON.stringify(servicosList));
-  }, [servicosList]);
 
   const centralizarMapaNoHorto = () => {
     setFocoMapa([...CENTRO_HORTO]);
@@ -1179,6 +826,52 @@ export default function App() {
     setHistorySearchTerm('');
     setActiveTab('escalas');
     setScheduleSubTab('historico');
+  };
+
+  const salvarHistoricoManualNoBanco = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const nomeFinal = (histPersonName.trim() || pessoaAtivaHistorico).trim();
+    if (!nomeFinal || !histDateStr.trim()) return;
+
+    setSavingManualHistory(true);
+    try {
+      const res = await fetch(`${API_URL}/parts-history`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          personName: nomeFinal,
+          dateStr: histDateStr.trim(),
+          partTitle: histPartTitle.trim() || 'Designação na Reunião',
+          roleType: histRoleType,
+          partner: histPartner.trim() || undefined,
+        }),
+      });
+
+      if (res.ok) {
+        const criado: ManualPartHistoryRecord = await res.json();
+        setManualPartsHistory((prev) => [criado, ...prev]);
+        setSelectedHistoryPerson(nomeFinal);
+        setHistDateStr('');
+        setHistPartTitle('');
+        setHistPartner('');
+        setShowManualHistoryForm(false);
+      }
+    } catch {
+      alert('Erro ao salvar registro de histórico no PostgreSQL.');
+    } finally {
+      setSavingManualHistory(false);
+    }
+  };
+
+  const removerHistoricoManualDoBanco = async (id: string) => {
+    try {
+      const res = await fetch(`${API_URL}/parts-history/${id}`, { method: 'DELETE' });
+      if (res.ok) {
+        setManualPartsHistory((prev) => prev.filter((item) => item.id !== id));
+      }
+    } catch {
+      alert('Erro ao remover registro do PostgreSQL.');
+    }
   };
 
   const carregarAnotacoesDoBanco = useCallback(async (memberId: string) => {
@@ -1501,12 +1194,20 @@ export default function App() {
   const carregarDadosDoBanco = useCallback(
     async (ignorarSelecaoAutomatica = false) => {
       try {
-        const [resMembers, resAssignments, resMidweek, resCleaning, resServicos] = await Promise.all([
+        const [
+          resMembers,
+          resAssignments,
+          resMidweek,
+          resCleaning,
+          resServicos,
+          resPartsHistory,
+        ] = await Promise.all([
           fetch(`${API_URL}/members`).catch(() => null),
           fetch(`${API_URL}/assignments`).catch(() => null),
           fetch(`${API_URL}/midweek-meetings`).catch(() => null),
           fetch(`${API_URL}/cleaning-schedules`).catch(() => null),
           fetch(`${API_URL}/servicos`).catch(() => null),
+          fetch(`${API_URL}/parts-history`).catch(() => null),
         ]);
 
         let listaMembros: MemberProfile[] = [];
@@ -1542,6 +1243,11 @@ export default function App() {
           }
         }
 
+        if (resPartsHistory && resPartsHistory.ok) {
+          const dadosHist: ManualPartHistoryRecord[] = await resPartsHistory.json();
+          if (Array.isArray(dadosHist)) setManualPartsHistory(dadosHist);
+        }
+
         const listaFinalMembros: MemberProfile[] =
           listaMembros.length > 0 ? listaMembros : [MEMBRO_FALLBACK_PADRAO];
 
@@ -1552,7 +1258,7 @@ export default function App() {
           const savedUserId = localStorage.getItem('@horto:current_user_id');
           const encontrado = savedUserId
             ? listaFinalMembros.find((m) => m.id === savedUserId) || listaFinalMembros[0]
-            : listaFinalMembros.find((m) => m.name === 'Taylyson') || listaFinalMembros[0];
+            : listaFinalMembros[0];
 
           if (encontrado) {
             aplicarUtilizador(encontrado, listaFinalMembros);
@@ -1887,7 +1593,7 @@ export default function App() {
     setEditMemberDesignation(designation);
     setEditMemberModality(modality);
     setEditMemberGoal(m.monthlyGoal || 0);
-    setEditMemberGroup(m.serviceGroup || 'Grupo 1 - Horto');
+    setEditMemberGroup(m.serviceGroup || '');
   };
 
   const salvarEdicaoMembro = async (targetMember: MemberProfile) => {
@@ -2192,12 +1898,12 @@ export default function App() {
       ? tituloCab.split(' • ')
       : [tituloCab, ''];
 
-    setEditingMidweekId(reuniao.id.startsWith('preset-') ? null : reuniao.id);
+    setEditingMidweekId(reuniao.id);
     setMwWeekLabel(reuniao.weekLabel);
     setMwMeetingDay(diaParte || reuniao.weekLabel);
     setMwBibleReading(leituraParte || '');
     setMwOpeningSong(cab?.description || '');
-    setMwClosingSong(cab?.assignee || 'Cântico 18: A nossa vida cristã');
+    setMwClosingSong(cab?.assignee || '');
     setMwChairman(reuniao.chairman);
     setMwOpeningPrayer(reuniao.openingPrayer);
     setMwClosingPrayer(reuniao.closingPrayer);
@@ -2210,7 +1916,7 @@ export default function App() {
 
     const baseAtual = editingMidweekId
       ? midweekMeetings.find((m) => m.id === editingMidweekId)
-      : semanaSelecionada;
+      : null;
     const partesAnteriores = baseAtual ? parseParts(baseAtual.partsJson) : [];
     const partesSemCab = partesAnteriores.filter((p) => p.section !== 'Cabecalho');
 
@@ -2218,8 +1924,8 @@ export default function App() {
       {
         section: 'Cabecalho',
         title: mwBibleReading.trim()
-          ? `${mwMeetingDay.trim()} • ${mwBibleReading.trim()}`
-          : mwMeetingDay.trim(),
+          ? `${mwMeetingDay.trim() || mwWeekLabel.trim()} • ${mwBibleReading.trim()}`
+          : mwMeetingDay.trim() || mwWeekLabel.trim(),
         description: mwOpeningSong.trim(),
         assignee: mwClosingSong.trim(),
       },
@@ -2249,6 +1955,14 @@ export default function App() {
       if (res.ok) {
         setShowNewMidweekForm(false);
         setEditingMidweekId(null);
+        setMwWeekLabel('');
+        setMwMeetingDay('');
+        setMwBibleReading('');
+        setMwOpeningSong('');
+        setMwClosingSong('');
+        setMwChairman('');
+        setMwOpeningPrayer('');
+        setMwClosingPrayer('');
         await carregarDadosDoBanco(false);
         alert('📖 Programação do meio de semana salva no PostgreSQL!');
       }
@@ -2285,6 +1999,7 @@ export default function App() {
 
       if (res.ok) {
         setCleanWeekLabel('');
+        setCleanGroupName('');
         setCleanNotes('');
         setShowNewCleaningForm(false);
         await carregarDadosDoBanco(false);
@@ -2439,7 +2154,7 @@ export default function App() {
           role: roleFinal,
           monthlyGoal: newGoal,
           yearlyGoal: newGoal * 12,
-          serviceGroup: newGroup,
+          serviceGroup: newGroup.trim() || 'Sem grupo',
           ...(temAcessoTotal
             ? {
                 canUseTimer: true,
@@ -2460,6 +2175,7 @@ export default function App() {
         setNewDesignation('NENHUMA');
         setNewModality('PUBLICADOR');
         setNewGoal(0);
+        setNewGroup('');
         alert(`🎉 Membro "${criado.name}" registado com sucesso no PostgreSQL!`);
         return;
       }
@@ -2475,7 +2191,7 @@ export default function App() {
       role: roleFinal,
       monthlyGoal: newGoal,
       yearlyGoal: newGoal * 12,
-      serviceGroup: newGroup,
+      serviceGroup: newGroup.trim() || 'Sem grupo',
       canUseTimer: true,
       canViewAllHours: true,
       canAssignParts: true,
@@ -2491,6 +2207,7 @@ export default function App() {
     setNewDesignation('NENHUMA');
     setNewModality('PUBLICADOR');
     setNewGoal(0);
+    setNewGroup('');
   };
 
   const selecionarUsuario = (u: MemberProfile) => {
@@ -2553,7 +2270,7 @@ export default function App() {
                 <input
                   type="text"
                   required
-                  placeholder="Ex: Lucas Oliveira"
+                  placeholder="Nome completo"
                   value={newName}
                   onChange={(e) => setNewName(e.target.value)}
                   className="w-full p-2.5 rounded-lg bg-[#121A13] border border-[#3A523D] text-white"
@@ -2609,6 +2326,7 @@ export default function App() {
                 <label className="block mb-1 text-[#A5B8A3]">Grupo de Campo:</label>
                 <input
                   type="text"
+                  placeholder="Nome do grupo"
                   value={newGroup}
                   onChange={(e) => setNewGroup(e.target.value)}
                   className="w-full p-2.5 rounded-lg bg-[#121A13] border border-[#3A523D] text-white"
@@ -2642,7 +2360,7 @@ export default function App() {
   const anotacoesDoMembro = notesByMember[currentUser.id] || [];
 
   const resumoPorDia: Record<number, { horas: number; revisitas: number; estudos: number; sessoes: number }> = {};
-  for (let d = 1; d <= DIAS_NOVEMBRO; d++) {
+  for (let d = 1; d <= DIAS_MES; d++) {
     const temOverride = overridesDoMembro[d] !== undefined;
     resumoPorDia[d] = {
       horas: temOverride ? overridesDoMembro[d] : HORAS_BASE_POR_DIA[d] || 0,
@@ -2653,10 +2371,10 @@ export default function App() {
   }
 
   logsDoBanco.forEach((l) => {
-    const match = l.date.match(/^(\d{2})\/11/);
+    const match = l.date.match(/^(\d{2})\/\d{2}/);
     if (match) {
       const dia = Number(match[1]);
-      if (dia >= 1 && dia <= DIAS_NOVEMBRO && overridesDoMembro[dia] === undefined) {
+      if (dia >= 1 && dia <= DIAS_MES && overridesDoMembro[dia] === undefined) {
         resumoPorDia[dia].horas = +(resumoPorDia[dia].horas + l.durationSec / 3600).toFixed(2);
         resumoPorDia[dia].revisitas += l.revisitas || 0;
         resumoPorDia[dia].estudos += l.estudos || 0;
@@ -2696,34 +2414,27 @@ export default function App() {
     (c) => c.groupName.trim().toLowerCase() === currentUser.serviceGroup.trim().toLowerCase()
   );
 
-  const listaSemanasDisponiveis = (() => {
-    const porChaveBanco = new Map<string, MidweekMeetingItem>();
-    midweekMeetings.forEach((m) => {
-      porChaveBanco.set(normalizeWeekKey(m.weekLabel), m);
-    });
+  const listaSemanasDisponiveis = [...midweekMeetings];
 
-    const usadas = new Set<string>();
-    const resultado: MidweekMeetingItem[] = SEMANAS_PADRAO_HOURGLASS.map((padrao) => {
-      const chave = normalizeWeekKey(padrao.weekLabel);
-      const doBanco = porChaveBanco.get(chave);
-      if (doBanco) {
-        usadas.add(doBanco.id);
-        const partesBanco = parseParts(doBanco.partsJson);
-        if (partesBanco.length > 0) {
-          return { ...doBanco, weekLabel: padrao.weekLabel };
-        }
-      }
-      return padrao;
+  const historicoPorPessoa = (() => {
+    const base = buildPeoplePartsHistory(listaSemanasDisponiveis);
+    manualPartsHistory.forEach((item) => {
+      const nome = item.personName.trim();
+      if (!nome) return;
+      if (!base[nome]) base[nome] = [];
+      base[nome].unshift({
+        id: item.id,
+        weekLabel: 'Registro Manual',
+        meetingDate: item.dateStr,
+        section: 'Histórico Manual • PostgreSQL',
+        partTitle: item.partTitle,
+        roleType: item.roleType === 'Ajudante' ? 'Ajudante' : 'Publicador',
+        partner: item.partner || undefined,
+      });
     });
-
-    midweekMeetings.forEach((m) => {
-      if (!usadas.has(m.id)) resultado.push(m);
-    });
-
-    return resultado;
+    return base;
   })();
 
-  const historicoPorPessoa = buildPeoplePartsHistory(listaSemanasDisponiveis);
   const pessoasComHistorico = Object.keys(historicoPorPessoa).sort((a, b) =>
     a.localeCompare(b, 'pt-BR')
   );
@@ -2751,7 +2462,7 @@ export default function App() {
 
   const chaveSemanaAtual = semanaSelecionada
     ? normalizeWeekKey(semanaSelecionada.weekLabel)
-    : '7-13';
+    : 'semana-atual';
 
   const dadosFimDeSemana: WeekendScheduleData = (() => {
     const salvo = weekendByWeek[chaveSemanaAtual];
@@ -2761,27 +2472,27 @@ export default function App() {
     }
     return {
       weekKey: chaveSemanaAtual,
-      meetingDate: semanaSelecionada?.weekLabel || 'sábado',
-      chairman: semanaSelecionada?.chairman || 'Taylisson Mesquita',
-      publicTalkTitle: 'Não caia nas armadilhas de Satanás',
-      publicTalkSpeaker: 'Andreice Neri',
-      publicTalkOrigin: 'Sobral - Rio Branco AC',
-      watchtowerSongStart: 'Cântico 46: Obrigado, Jeová!',
-      watchtowerTitle: 'Mostre que você é grato — Por que e como?',
-      watchtowerReader: 'Reginaldo',
-      watchtowerSongEnd: 'Cântico 139: Imagine a si mesmo no Paraíso',
-      awaySpeaker: 'Wdeyverson M. de Freitas',
-      awayLocation: 'Sobral - Rio Branco AC',
-      awayDateTime: 'sábado às 19:30',
-      awayTalkTitle: 'Seja liberto deste mundo em escuridão (#162)',
-      audioPerson: 'Anselmo',
+      meetingDate: semanaSelecionada?.weekLabel || '',
+      chairman: semanaSelecionada?.chairman || '',
+      publicTalkTitle: '',
+      publicTalkSpeaker: '',
+      publicTalkOrigin: '',
+      watchtowerSongStart: '',
+      watchtowerTitle: '',
+      watchtowerReader: '',
+      watchtowerSongEnd: '',
+      awaySpeaker: '',
+      awayLocation: '',
+      awayDateTime: '',
+      awayTalkTitle: '',
+      audioPerson: '',
       mics: [
-        { name: 'James', role: 'Palco e Microfone' },
-        { name: 'Luis Henrique', role: 'Microfone' },
+        { name: '', role: 'Palco e Microfone' },
+        { name: '', role: 'Microfone' },
       ],
       attendants: [
-        { name: 'Sandro', role: 'Interno' },
-        { name: 'Jesuino', role: 'Externo' },
+        { name: '', role: 'Interno' },
+        { name: '', role: 'Externo' },
       ],
     };
   })();
@@ -2794,7 +2505,7 @@ export default function App() {
     });
   };
 
-  const canticoFinalTexto = parteCabecalho?.assignee || 'Cântico 18: A nossa vida cristã';
+  const canticoFinalTexto = parteCabecalho?.assignee || '';
 
   const escolherSemanaNoModal = (idx: number) => {
     setShowWeekModal(false);
@@ -2876,7 +2587,7 @@ export default function App() {
                 <div>
                   <span className="text-xs text-[#A5B8A3] block">Programação</span>
                   <strong className="text-lg font-extrabold text-white">
-                    {semanaSelecionada ? semanaSelecionada.weekLabel : '7–13 de dez. de 2026'}
+                    {semanaSelecionada ? semanaSelecionada.weekLabel : 'Nenhuma semana cadastrada'}
                   </strong>
                 </div>
                 <button
@@ -3097,7 +2808,7 @@ export default function App() {
                     </div>
 
                     <div className="grid grid-cols-7 gap-1 text-center text-[10px]">
-                      {Array.from({ length: DIAS_NOVEMBRO }, (_, idx) => {
+                      {Array.from({ length: DIAS_MES }, (_, idx) => {
                         const dia = idx + 1;
                         const infoDia = resumoPorDia[dia];
                         const temHoras = infoDia.horas > 0;
@@ -3318,7 +3029,7 @@ export default function App() {
                       <input
                         type="text"
                         required
-                        placeholder="Ex: Sr. João / Dona Maria"
+                        placeholder="Nome do morador / estudante"
                         value={notePersonName}
                         onChange={(e) => setNotePersonName(e.target.value)}
                         className="w-full p-2 rounded-lg bg-[#121A13] border border-[#3A523D] text-white"
@@ -3330,7 +3041,7 @@ export default function App() {
                       <input
                         type="text"
                         required
-                        placeholder="Ex: Rua Carnaúba, nº 120, casa verde"
+                        placeholder="Rua, número e referência"
                         value={notePlace}
                         onChange={(e) => setNotePlace(e.target.value)}
                         className="w-full p-2 rounded-lg bg-[#121A13] border border-[#3A523D] text-white"
@@ -3341,7 +3052,7 @@ export default function App() {
                       <label className="block mb-1 text-[#A5B8A3]">Onde parou:</label>
                       <input
                         type="text"
-                        placeholder="Ex: Brochura Seja Feliz, Lição 04, § 3"
+                        placeholder="Publicação, lição e parágrafo"
                         value={noteStoppedAt}
                         onChange={(e) => setNoteStoppedAt(e.target.value)}
                         className="w-full p-2 rounded-lg bg-[#121A13] border border-[#3A523D] text-white"
@@ -3352,7 +3063,7 @@ export default function App() {
                       <label className="block mb-1 text-[#A5B8A3]">Descrição do que foi falado:</label>
                       <textarea
                         rows={2}
-                        placeholder="Ex: Lemos Salmo 37:29 sobre o futuro da Terra; combinar retorno sábado às 9h."
+                        placeholder="Resumo da conversa e próximo assunto"
                         value={noteTopicDiscussed}
                         onChange={(e) => setNoteTopicDiscussed(e.target.value)}
                         className="w-full p-2 rounded-lg bg-[#121A13] border border-[#3A523D] text-white resize-none"
@@ -3456,11 +3167,13 @@ export default function App() {
 
                 <button
                   type="button"
-                  onClick={() => setShowWeekModal(!showWeekModal)}
+                  onClick={() => listaSemanasDisponiveis.length > 0 && setShowWeekModal(!showWeekModal)}
                   className="bg-transparent hover:bg-[#1E261F] text-white text-sm font-extrabold px-3 py-1.5 rounded-xl flex items-center gap-1.5 cursor-pointer"
                 >
-                  <span>{semanaSelecionada ? semanaSelecionada.weekLabel : '7–13 de dez. de 2026'}</span>
-                  <span className="text-xs text-[#A5B8A3]">⌄</span>
+                  <span>{semanaSelecionada ? semanaSelecionada.weekLabel : 'Sem semanas cadastradas'}</span>
+                  {listaSemanasDisponiveis.length > 0 && (
+                    <span className="text-xs text-[#A5B8A3]">⌄</span>
+                  )}
                 </button>
 
                 {podeEnviarDesignacoes ? (
@@ -3500,7 +3213,7 @@ export default function App() {
                 )}
               </div>
 
-              {showWeekModal && (
+              {showWeekModal && listaSemanasDisponiveis.length > 0 && (
                 <div
                   className="fixed inset-0 z-50 bg-black/65 flex items-center justify-center p-4"
                   onClick={() => setShowWeekModal(false)}
@@ -3539,7 +3252,7 @@ export default function App() {
 
               <div
                 className={`grid ${
-                  podeVerHistoricoPartes ? 'grid-cols-3 md:grid-cols-4' : 'grid-cols-3'
+                  podeVerHistoricoPartes ? 'grid-cols-4' : 'grid-cols-3'
                 } border-b border-[#2F4231] text-[10px] font-extrabold uppercase tracking-wider`}
               >
                 <button
@@ -3579,7 +3292,7 @@ export default function App() {
                   <button
                     type="button"
                     onClick={() => setScheduleSubTab('historico')}
-                    className={`hidden md:block py-2.5 text-center border-b-2 transition cursor-pointer ${
+                    className={`py-2.5 text-center border-b-2 transition cursor-pointer ${
                       subAbaEscalasEfetiva === 'historico'
                         ? 'border-[#C89B3C] text-[#C89B3C]'
                         : 'border-transparent text-[#8FA38B]'
@@ -3593,9 +3306,7 @@ export default function App() {
               {showNewMidweekForm && podeEnviarDesignacoes && subAbaEscalasEfetiva === 'meio_de_semana' && (
                 <form onSubmit={salvarReuniaoMeioSemana} className={`rounded-2xl p-4 border space-y-2.5 text-xs ${cardStyle}`}>
                   <h3 className="font-bold text-sm text-emerald-400">
-                    {editingMidweekId
-                      ? `Editar Reunião • ${mwWeekLabel}`
-                      : `Nova / Salvar Semana • ${mwWeekLabel}`}
+                    {editingMidweekId ? 'Editar Reunião' : 'Nova Semana no PostgreSQL'}
                   </h3>
                   <div className="grid grid-cols-2 gap-2">
                     <div>
@@ -3603,6 +3314,7 @@ export default function App() {
                       <input
                         type="text"
                         required
+                        placeholder="Ex: 14–20 de dez. de 2026"
                         value={mwWeekLabel}
                         onChange={(e) => setMwWeekLabel(e.target.value)}
                         className="w-full p-2 rounded-lg bg-[#121A13] border border-[#3A523D] text-white"
@@ -3612,6 +3324,7 @@ export default function App() {
                       <label className="block mb-1 opacity-80">Data da Reunião:</label>
                       <input
                         type="text"
+                        placeholder="Ex: quarta-feira, 16 de dezembro"
                         value={mwMeetingDay}
                         onChange={(e) => setMwMeetingDay(e.target.value)}
                         className="w-full p-2 rounded-lg bg-[#121A13] border border-[#3A523D] text-white"
@@ -3623,6 +3336,7 @@ export default function App() {
                       <label className="block mb-1 opacity-80">Leitura Bíblica:</label>
                       <input
                         type="text"
+                        placeholder="Ex: EZEQUIEL 3-5"
                         value={mwBibleReading}
                         onChange={(e) => setMwBibleReading(e.target.value)}
                         className="w-full p-2 rounded-lg bg-[#121A13] border border-[#3A523D] text-white"
@@ -3632,6 +3346,7 @@ export default function App() {
                       <label className="block mb-1 opacity-80">Cântico Inicial:</label>
                       <input
                         type="text"
+                        placeholder="Ex: Cântico 10"
                         value={mwOpeningSong}
                         onChange={(e) => setMwOpeningSong(e.target.value)}
                         className="w-full p-2 rounded-lg bg-[#121A13] border border-[#3A523D] text-white"
@@ -3644,6 +3359,7 @@ export default function App() {
                       <input
                         type="text"
                         required
+                        placeholder="Nome"
                         value={mwChairman}
                         onChange={(e) => setMwChairman(e.target.value)}
                         className="w-full p-2 rounded-lg bg-[#121A13] border border-[#3A523D] text-white"
@@ -3653,6 +3369,7 @@ export default function App() {
                       <label className="block mb-1 opacity-80">Oração Inicial:</label>
                       <input
                         type="text"
+                        placeholder="Nome"
                         value={mwOpeningPrayer}
                         onChange={(e) => setMwOpeningPrayer(e.target.value)}
                         className="w-full p-2 rounded-lg bg-[#121A13] border border-[#3A523D] text-white"
@@ -3662,6 +3379,7 @@ export default function App() {
                       <label className="block mb-1 opacity-80">Oração Final:</label>
                       <input
                         type="text"
+                        placeholder="Nome"
                         value={mwClosingPrayer}
                         onChange={(e) => setMwClosingPrayer(e.target.value)}
                         className="w-full p-2 rounded-lg bg-[#121A13] border border-[#3A523D] text-white"
@@ -3714,15 +3432,13 @@ export default function App() {
                             >
                               ✏️ Editar
                             </button>
-                            {midweekMeetings.some((m) => m.id === semanaSelecionada.id) && (
-                              <button
-                                type="button"
-                                onClick={() => removerReuniaoMeioSemana(semanaSelecionada.id)}
-                                className="px-2 py-1 rounded bg-red-950/90 hover:bg-red-900 text-red-200 border border-red-800/70 text-[10px] font-bold cursor-pointer"
-                              >
-                                🗑️
-                              </button>
-                            )}
+                            <button
+                              type="button"
+                              onClick={() => removerReuniaoMeioSemana(semanaSelecionada.id)}
+                              className="px-2 py-1 rounded bg-red-950/90 hover:bg-red-900 text-red-200 border border-red-800/70 text-[10px] font-bold cursor-pointer"
+                            >
+                              🗑️
+                            </button>
                           </div>
                         )}
                       </div>
@@ -3734,18 +3450,15 @@ export default function App() {
                             <button
                               type="button"
                               onClick={() => abrirHistoricoDaPessoa(semanaSelecionada.chairman)}
-                              className="hidden md:inline-block text-white hover:text-[#C89B3C] font-bold text-base text-left cursor-pointer"
+                              className="text-white hover:text-[#C89B3C] font-bold text-base text-left cursor-pointer"
                             >
                               {semanaSelecionada.chairman}
                             </button>
-                          ) : null}
-                          <strong
-                            className={`${
-                              podeVerHistoricoPartes ? 'md:hidden' : ''
-                            } text-white font-bold text-base`}
-                          >
-                            {semanaSelecionada.chairman}
-                          </strong>
+                          ) : (
+                            <strong className="text-white font-bold text-base">
+                              {semanaSelecionada.chairman}
+                            </strong>
+                          )}
                         </div>
                         {parteCabecalho?.description && (
                           <p className="text-sm font-bold text-white">{parteCabecalho.description}</p>
@@ -3756,219 +3469,204 @@ export default function App() {
                             <button
                               type="button"
                               onClick={() => abrirHistoricoDaPessoa(semanaSelecionada.openingPrayer)}
-                              className="hidden md:inline-block text-white hover:text-[#C89B3C] font-bold text-base text-left cursor-pointer"
+                              className="text-white hover:text-[#C89B3C] font-bold text-base text-left cursor-pointer"
                             >
                               {semanaSelecionada.openingPrayer}
                             </button>
-                          ) : null}
-                          <strong
-                            className={`${
-                              podeVerHistoricoPartes ? 'md:hidden' : ''
-                            } text-white font-bold text-base`}
-                          >
-                            {semanaSelecionada.openingPrayer}
-                          </strong>
+                          ) : (
+                            <strong className="text-white font-bold text-base">
+                              {semanaSelecionada.openingPrayer}
+                            </strong>
+                          )}
                         </div>
                       </div>
 
-                      <div className="space-y-3">
-                        <div className="bg-[#387482] text-white font-extrabold text-xs uppercase tracking-wider px-3 py-1.5">
-                          Tesouros da Palavra de Deus
-                        </div>
-                        {partesTesouros.map((item, idx) => (
-                          <div key={`t-${idx}`} className="space-y-0.5">
-                            <p className="text-sm text-[#BDBFBD] leading-snug">{item.title}</p>
-                            {item.description && (
-                              <p className="text-xs text-[#A5B8A3]">{item.description}</p>
-                            )}
-                            {item.assignee && (
-                              <>
-                                {podeVerHistoricoPartes && (
-                                  <button
-                                    type="button"
-                                    onClick={() => abrirHistoricoDaPessoa(item.assignee)}
-                                    className="hidden md:block text-base font-extrabold text-white hover:text-[#C89B3C] text-left cursor-pointer"
-                                  >
-                                    {item.assignee}
-                                  </button>
-                                )}
-                                <p
-                                  className={`${
-                                    podeVerHistoricoPartes ? 'md:hidden' : ''
-                                  } text-base font-extrabold text-white`}
-                                >
-                                  {item.assignee}
-                                </p>
-                              </>
-                            )}
-                            {item.assistant && (
-                              <>
-                                {podeVerHistoricoPartes && (
-                                  <button
-                                    type="button"
-                                    onClick={() => abrirHistoricoDaPessoa(item.assistant!)}
-                                    className="hidden md:block text-sm font-semibold text-[#BDBFBD] hover:text-white text-left cursor-pointer"
-                                  >
-                                    {item.assistant}
-                                  </button>
-                                )}
-                                <p
-                                  className={`${
-                                    podeVerHistoricoPartes ? 'md:hidden' : ''
-                                  } text-sm font-semibold text-[#BDBFBD]`}
-                                >
-                                  {item.assistant}
-                                </p>
-                              </>
-                            )}
+                      {partesTesouros.length > 0 && (
+                        <div className="space-y-3">
+                          <div className="bg-[#387482] text-white font-extrabold text-xs uppercase tracking-wider px-3 py-1.5">
+                            Tesouros da Palavra de Deus
                           </div>
-                        ))}
-                      </div>
-
-                      <div className="space-y-3">
-                        <div className="bg-[#99732C] text-white font-extrabold text-xs uppercase tracking-wider px-3 py-1.5">
-                          Faça Seu Melhor no Ministério
-                        </div>
-                        {partesMinisterio.map((item, idx) => (
-                          <div key={`m-${idx}`} className="space-y-0.5">
-                            <p className="text-sm text-[#BDBFBD] leading-snug">
-                              {item.title} {item.description ? item.description : ''}
-                            </p>
-                            {item.assignee && (
-                              <>
-                                {podeVerHistoricoPartes && (
-                                  <button
-                                    type="button"
-                                    onClick={() => abrirHistoricoDaPessoa(item.assignee)}
-                                    className="hidden md:block text-base font-extrabold text-white hover:text-[#C89B3C] pt-0.5 text-left cursor-pointer"
-                                  >
-                                    {item.assignee}
-                                  </button>
-                                )}
-                                <p
-                                  className={`${
-                                    podeVerHistoricoPartes ? 'md:hidden' : ''
-                                  } text-base font-extrabold text-white pt-0.5`}
-                                >
-                                  {item.assignee}
-                                </p>
-                              </>
-                            )}
-                            {item.assistant && (
-                              <>
-                                {podeVerHistoricoPartes && (
-                                  <button
-                                    type="button"
-                                    onClick={() => abrirHistoricoDaPessoa(item.assistant!)}
-                                    className="hidden md:block text-sm text-[#BDBFBD] hover:text-white text-left cursor-pointer"
-                                  >
-                                    {item.assistant}
-                                  </button>
-                                )}
-                                <p
-                                  className={`${
-                                    podeVerHistoricoPartes ? 'md:hidden' : ''
-                                  } text-sm text-[#BDBFBD]`}
-                                >
-                                  {item.assistant}
-                                </p>
-                              </>
-                            )}
-                          </div>
-                        ))}
-                      </div>
-
-                      <div className="space-y-3">
-                        <div className="bg-[#8F2D2B] text-white font-extrabold text-xs uppercase tracking-wider px-3 py-1.5">
-                          Nossa Vida Cristã
-                        </div>
-                        {partesVidaCrista.map((item, idx) => {
-                          const isSongOnly = !item.assignee;
-                          return (
-                            <div key={`v-${idx}`} className="space-y-0.5">
-                              <p
-                                className={
-                                  isSongOnly
-                                    ? 'text-sm font-extrabold text-white leading-snug'
-                                    : 'text-sm text-[#BDBFBD] leading-snug'
-                                }
-                              >
-                                {item.title}
-                              </p>
+                          {partesTesouros.map((item, idx) => (
+                            <div key={`t-${idx}`} className="space-y-0.5">
+                              <p className="text-sm text-[#BDBFBD] leading-snug">{item.title}</p>
                               {item.description && (
-                                <p className="text-sm text-[#BDBFBD]">{item.description}</p>
+                                <p className="text-xs text-[#A5B8A3]">{item.description}</p>
                               )}
                               {item.assignee && (
                                 <>
-                                  {podeVerHistoricoPartes && (
+                                  {podeVerHistoricoPartes ? (
                                     <button
                                       type="button"
                                       onClick={() => abrirHistoricoDaPessoa(item.assignee)}
-                                      className="hidden md:block text-base font-extrabold text-white hover:text-[#C89B3C] text-left cursor-pointer"
+                                      className="block text-base font-extrabold text-white hover:text-[#C89B3C] text-left cursor-pointer"
                                     >
                                       {item.assignee}
                                     </button>
+                                  ) : (
+                                    <p className="text-base font-extrabold text-white">
+                                      {item.assignee}
+                                    </p>
                                   )}
-                                  <p
-                                    className={`${
-                                      podeVerHistoricoPartes ? 'md:hidden' : ''
-                                    } text-base font-extrabold text-white`}
-                                  >
-                                    {item.assignee}
-                                  </p>
                                 </>
                               )}
                               {item.assistant && (
                                 <>
-                                  {podeVerHistoricoPartes && (
+                                  {podeVerHistoricoPartes ? (
                                     <button
                                       type="button"
                                       onClick={() => abrirHistoricoDaPessoa(item.assistant!)}
-                                      className="hidden md:block text-sm text-[#BDBFBD] hover:text-white text-left cursor-pointer"
+                                      className="block text-sm font-semibold text-[#BDBFBD] hover:text-white text-left cursor-pointer"
                                     >
                                       {item.assistant}
                                     </button>
+                                  ) : (
+                                    <p className="text-sm font-semibold text-[#BDBFBD]">
+                                      {item.assistant}
+                                    </p>
                                   )}
-                                  <p
-                                    className={`${
-                                      podeVerHistoricoPartes ? 'md:hidden' : ''
-                                    } text-sm text-[#BDBFBD]`}
-                                  >
-                                    {item.assistant}
-                                  </p>
                                 </>
                               )}
                             </div>
-                          );
-                        })}
-                      </div>
+                          ))}
+                        </div>
+                      )}
+
+                      {partesMinisterio.length > 0 && (
+                        <div className="space-y-3">
+                          <div className="bg-[#99732C] text-white font-extrabold text-xs uppercase tracking-wider px-3 py-1.5">
+                            Faça Seu Melhor no Ministério
+                          </div>
+                          {partesMinisterio.map((item, idx) => (
+                            <div key={`m-${idx}`} className="space-y-0.5">
+                              <p className="text-sm text-[#BDBFBD] leading-snug">
+                                {item.title} {item.description ? item.description : ''}
+                              </p>
+                              {item.assignee && (
+                                <>
+                                  {podeVerHistoricoPartes ? (
+                                    <button
+                                      type="button"
+                                      onClick={() => abrirHistoricoDaPessoa(item.assignee)}
+                                      className="block text-base font-extrabold text-white hover:text-[#C89B3C] pt-0.5 text-left cursor-pointer"
+                                    >
+                                      {item.assignee}
+                                    </button>
+                                  ) : (
+                                    <p className="text-base font-extrabold text-white pt-0.5">
+                                      {item.assignee}
+                                    </p>
+                                  )}
+                                </>
+                              )}
+                              {item.assistant && (
+                                <>
+                                  {podeVerHistoricoPartes ? (
+                                    <button
+                                      type="button"
+                                      onClick={() => abrirHistoricoDaPessoa(item.assistant!)}
+                                      className="block text-sm text-[#BDBFBD] hover:text-white text-left cursor-pointer"
+                                    >
+                                      {item.assistant}
+                                    </button>
+                                  ) : (
+                                    <p className="text-sm text-[#BDBFBD]">
+                                      {item.assistant}
+                                    </p>
+                                  )}
+                                </>
+                              )}
+                            </div>
+                          ))}
+                        </div>
+                      )}
+
+                      {partesVidaCrista.length > 0 && (
+                        <div className="space-y-3">
+                          <div className="bg-[#8F2D2B] text-white font-extrabold text-xs uppercase tracking-wider px-3 py-1.5">
+                            Nossa Vida Cristã
+                          </div>
+                          {partesVidaCrista.map((item, idx) => {
+                            const isSongOnly = !item.assignee;
+                            return (
+                              <div key={`v-${idx}`} className="space-y-0.5">
+                                <p
+                                  className={
+                                    isSongOnly
+                                      ? 'text-sm font-extrabold text-white leading-snug'
+                                      : 'text-sm text-[#BDBFBD] leading-snug'
+                                  }
+                                >
+                                  {item.title}
+                                </p>
+                                {item.description && (
+                                  <p className="text-sm text-[#BDBFBD]">{item.description}</p>
+                                )}
+                                {item.assignee && (
+                                  <>
+                                    {podeVerHistoricoPartes ? (
+                                      <button
+                                        type="button"
+                                        onClick={() => abrirHistoricoDaPessoa(item.assignee)}
+                                        className="block text-base font-extrabold text-white hover:text-[#C89B3C] text-left cursor-pointer"
+                                      >
+                                        {item.assignee}
+                                      </button>
+                                    ) : (
+                                      <p className="text-base font-extrabold text-white">
+                                        {item.assignee}
+                                      </p>
+                                    )}
+                                  </>
+                                )}
+                                {item.assistant && (
+                                  <>
+                                    {podeVerHistoricoPartes ? (
+                                      <button
+                                        type="button"
+                                        onClick={() => abrirHistoricoDaPessoa(item.assistant!)}
+                                        className="block text-sm text-[#BDBFBD] hover:text-white text-left cursor-pointer"
+                                      >
+                                        {item.assistant}
+                                      </button>
+                                    ) : (
+                                      <p className="text-sm text-[#BDBFBD]">
+                                        {item.assistant}
+                                      </p>
+                                    )}
+                                  </>
+                                )}
+                              </div>
+                            );
+                          })}
+                        </div>
+                      )}
 
                       <div className="space-y-2.5 pt-1 text-sm">
-                        <p className="text-sm font-extrabold text-white">{canticoFinalTexto}</p>
+                        {canticoFinalTexto && (
+                          <p className="text-sm font-extrabold text-white">{canticoFinalTexto}</p>
+                        )}
                         <div>
                           <span className="text-xs text-[#A5B8A3] block">Oração final</span>
                           {podeVerHistoricoPartes ? (
                             <button
                               type="button"
                               onClick={() => abrirHistoricoDaPessoa(semanaSelecionada.closingPrayer)}
-                              className="hidden md:inline-block text-white hover:text-[#C89B3C] font-bold text-base text-left cursor-pointer"
+                              className="text-white hover:text-[#C89B3C] font-bold text-base text-left cursor-pointer"
                             >
                               {semanaSelecionada.closingPrayer}
                             </button>
-                          ) : null}
-                          <strong
-                            className={`${
-                              podeVerHistoricoPartes ? 'md:hidden' : ''
-                            } text-white font-bold text-base`}
-                          >
-                            {semanaSelecionada.closingPrayer}
-                          </strong>
+                          ) : (
+                            <strong className="text-white font-bold text-base">
+                              {semanaSelecionada.closingPrayer}
+                            </strong>
+                          )}
                         </div>
                       </div>
                     </div>
                   ) : (
-                    <div className={`rounded-2xl p-4 border text-xs opacity-80 ${cardStyle}`}>
-                      Nenhuma programação cadastrada ainda.
+                    <div className={`rounded-2xl p-4 border text-xs opacity-85 text-center ${cardStyle}`}>
+                      Nenhuma semana do meio de semana cadastrada ainda. Clique em{' '}
+                      <strong>+ Semana</strong> acima para adicionar manualmente.
                     </div>
                   )}
                 </div>
@@ -3991,6 +3689,7 @@ export default function App() {
                             <label className="block mb-1 opacity-80">Data da reunião:</label>
                             <input
                               type="text"
+                              placeholder="Ex: sábado, 19 de dezembro de 2026"
                               value={dadosFimDeSemana.meetingDate}
                               onChange={(e) =>
                                 salvarFimDeSemanaLocal({
@@ -4005,6 +3704,7 @@ export default function App() {
                             <label className="block mb-1 opacity-80">Presidente:</label>
                             <input
                               type="text"
+                              placeholder="Nome do presidente"
                               value={dadosFimDeSemana.chairman}
                               onChange={(e) =>
                                 salvarFimDeSemanaLocal({
@@ -4019,6 +3719,7 @@ export default function App() {
                             <label className="block mb-1 opacity-80">Tema do Discurso Público:</label>
                             <input
                               type="text"
+                              placeholder="Título do discurso"
                               value={dadosFimDeSemana.publicTalkTitle}
                               onChange={(e) =>
                                 salvarFimDeSemanaLocal({
@@ -4034,6 +3735,7 @@ export default function App() {
                               <label className="block mb-1 opacity-80">Orador Local:</label>
                               <input
                                 type="text"
+                                placeholder="Nome do orador"
                                 value={dadosFimDeSemana.publicTalkSpeaker}
                                 onChange={(e) =>
                                   salvarFimDeSemanaLocal({
@@ -4045,9 +3747,10 @@ export default function App() {
                               />
                             </div>
                             <div>
-                              <label className="block mb-1 opacity-80">Origem / Grupo:</label>
+                              <label className="block mb-1 opacity-80">Origem / Congregação:</label>
                               <input
                                 type="text"
+                                placeholder="Congregação"
                                 value={dadosFimDeSemana.publicTalkOrigin}
                                 onChange={(e) =>
                                   salvarFimDeSemanaLocal({
@@ -4064,6 +3767,7 @@ export default function App() {
                               <label className="block mb-1 opacity-80">Cântico Sentinela:</label>
                               <input
                                 type="text"
+                                placeholder="Cântico inicial"
                                 value={dadosFimDeSemana.watchtowerSongStart}
                                 onChange={(e) =>
                                   salvarFimDeSemanaLocal({
@@ -4078,6 +3782,7 @@ export default function App() {
                               <label className="block mb-1 opacity-80">Leitor de A Sentinela:</label>
                               <input
                                 type="text"
+                                placeholder="Nome do leitor"
                                 value={dadosFimDeSemana.watchtowerReader}
                                 onChange={(e) =>
                                   salvarFimDeSemanaLocal({
@@ -4093,6 +3798,7 @@ export default function App() {
                             <label className="block mb-1 opacity-80">Tema de A Sentinela:</label>
                             <input
                               type="text"
+                              placeholder="Título do estudo"
                               value={dadosFimDeSemana.watchtowerTitle}
                               onChange={(e) =>
                                 salvarFimDeSemanaLocal({
@@ -4107,6 +3813,7 @@ export default function App() {
                             <label className="block mb-1 opacity-80">Cântico Final Sentinela:</label>
                             <input
                               type="text"
+                              placeholder="Cântico final"
                               value={dadosFimDeSemana.watchtowerSongEnd}
                               onChange={(e) =>
                                 salvarFimDeSemanaLocal({
@@ -4122,6 +3829,7 @@ export default function App() {
                               <label className="block mb-1 opacity-80">Orador Fora:</label>
                               <input
                                 type="text"
+                                placeholder="Nome"
                                 value={dadosFimDeSemana.awaySpeaker}
                                 onChange={(e) =>
                                   salvarFimDeSemanaLocal({
@@ -4136,6 +3844,7 @@ export default function App() {
                               <label className="block mb-1 opacity-80">Local Discurso Fora:</label>
                               <input
                                 type="text"
+                                placeholder="Congregação"
                                 value={dadosFimDeSemana.awayLocation}
                                 onChange={(e) =>
                                   salvarFimDeSemanaLocal({
@@ -4152,6 +3861,7 @@ export default function App() {
                               <label className="block mb-1 opacity-80">Data e Hora Fora:</label>
                               <input
                                 type="text"
+                                placeholder="Data e horário"
                                 value={dadosFimDeSemana.awayDateTime}
                                 onChange={(e) =>
                                   salvarFimDeSemanaLocal({
@@ -4166,6 +3876,7 @@ export default function App() {
                               <label className="block mb-1 opacity-80">Tema Fora:</label>
                               <input
                                 type="text"
+                                placeholder="Título do discurso"
                                 value={dadosFimDeSemana.awayTalkTitle}
                                 onChange={(e) =>
                                   salvarFimDeSemanaLocal({
@@ -4182,6 +3893,7 @@ export default function App() {
                               <label className="block mb-1 opacity-80">Áudio:</label>
                               <input
                                 type="text"
+                                placeholder="Nome"
                                 value={dadosFimDeSemana.audioPerson}
                                 onChange={(e) =>
                                   salvarFimDeSemanaLocal({
@@ -4196,6 +3908,7 @@ export default function App() {
                               <label className="block mb-1 opacity-80">Mic. Volante 1:</label>
                               <input
                                 type="text"
+                                placeholder="Nome"
                                 value={dadosFimDeSemana.mics[0]?.name || ''}
                                 onChange={(e) =>
                                   salvarFimDeSemanaLocal({
@@ -4219,6 +3932,7 @@ export default function App() {
                               <label className="block mb-1 opacity-80">Mic. Volante 2:</label>
                               <input
                                 type="text"
+                                placeholder="Nome"
                                 value={dadosFimDeSemana.mics[1]?.name || ''}
                                 onChange={(e) =>
                                   salvarFimDeSemanaLocal({
@@ -4244,6 +3958,7 @@ export default function App() {
                               <label className="block mb-1 opacity-80">Indicador Interno:</label>
                               <input
                                 type="text"
+                                placeholder="Nome"
                                 value={dadosFimDeSemana.attendants[0]?.name || ''}
                                 onChange={(e) =>
                                   salvarFimDeSemanaLocal({
@@ -4264,6 +3979,7 @@ export default function App() {
                               <label className="block mb-1 opacity-80">Indicador Externo:</label>
                               <input
                                 type="text"
+                                placeholder="Nome"
                                 value={dadosFimDeSemana.attendants[1]?.name || ''}
                                 onChange={(e) =>
                                   salvarFimDeSemanaLocal({
@@ -4286,12 +4002,12 @@ export default function App() {
 
                       <div className="space-y-3">
                         <h2 className="text-xl font-extrabold text-white leading-snug">
-                          {dadosFimDeSemana.meetingDate}
+                          {dadosFimDeSemana.meetingDate || 'Fim de Semana sem programação'}
                         </h2>
                         <div>
                           <span className="text-xs text-[#A5B8A3] block">Presidente</span>
                           <strong className="text-base font-extrabold text-white">
-                            {dadosFimDeSemana.chairman}
+                            {dadosFimDeSemana.chairman || '—'}
                           </strong>
                         </div>
                       </div>
@@ -4301,33 +4017,39 @@ export default function App() {
                           Discurso Público
                         </div>
                         <p className="text-base font-extrabold text-white leading-snug pt-0.5">
-                          {dadosFimDeSemana.publicTalkTitle}
+                          {dadosFimDeSemana.publicTalkTitle || '—'}
                         </p>
                         <p className="text-base font-extrabold text-white">
-                          {dadosFimDeSemana.publicTalkSpeaker}
+                          {dadosFimDeSemana.publicTalkSpeaker || '—'}
                         </p>
-                        <p className="text-sm text-[#BDBFBD]">{dadosFimDeSemana.publicTalkOrigin}</p>
+                        {dadosFimDeSemana.publicTalkOrigin && (
+                          <p className="text-sm text-[#BDBFBD]">{dadosFimDeSemana.publicTalkOrigin}</p>
+                        )}
                       </div>
 
                       <div className="space-y-1.5">
                         <div className="bg-[#2D6A5B] text-white font-extrabold text-xs uppercase tracking-wider px-3 py-1.5">
                           Estudo de A Sentinela
                         </div>
-                        <p className="text-sm font-extrabold text-white pt-0.5">
-                          {dadosFimDeSemana.watchtowerSongStart}
-                        </p>
+                        {dadosFimDeSemana.watchtowerSongStart && (
+                          <p className="text-sm font-extrabold text-white pt-0.5">
+                            {dadosFimDeSemana.watchtowerSongStart}
+                          </p>
+                        )}
                         <p className="text-base font-extrabold text-white leading-snug">
-                          {dadosFimDeSemana.watchtowerTitle}
+                          {dadosFimDeSemana.watchtowerTitle || '—'}
                         </p>
                         <div className="pt-0.5">
                           <span className="text-xs text-[#A5B8A3] block">Leitor de A Sentinela</span>
                           <strong className="text-base font-extrabold text-white">
-                            {dadosFimDeSemana.watchtowerReader}
+                            {dadosFimDeSemana.watchtowerReader || '—'}
                           </strong>
                         </div>
-                        <p className="text-sm font-extrabold text-white pt-0.5">
-                          {dadosFimDeSemana.watchtowerSongEnd}
-                        </p>
+                        {dadosFimDeSemana.watchtowerSongEnd && (
+                          <p className="text-sm font-extrabold text-white pt-0.5">
+                            {dadosFimDeSemana.watchtowerSongEnd}
+                          </p>
+                        )}
                       </div>
 
                       <div className="space-y-1">
@@ -4335,11 +4057,17 @@ export default function App() {
                           Discursos Fora
                         </div>
                         <p className="text-base font-extrabold text-white pt-0.5">
-                          {dadosFimDeSemana.awaySpeaker}
+                          {dadosFimDeSemana.awaySpeaker || '—'}
                         </p>
-                        <p className="text-sm text-[#BDBFBD]">{dadosFimDeSemana.awayLocation}</p>
-                        <p className="text-sm text-[#BDBFBD]">{dadosFimDeSemana.awayDateTime}</p>
-                        <p className="text-sm text-[#BDBFBD]">{dadosFimDeSemana.awayTalkTitle}</p>
+                        {dadosFimDeSemana.awayLocation && (
+                          <p className="text-sm text-[#BDBFBD]">{dadosFimDeSemana.awayLocation}</p>
+                        )}
+                        {dadosFimDeSemana.awayDateTime && (
+                          <p className="text-sm text-[#BDBFBD]">{dadosFimDeSemana.awayDateTime}</p>
+                        )}
+                        {dadosFimDeSemana.awayTalkTitle && (
+                          <p className="text-sm text-[#BDBFBD]">{dadosFimDeSemana.awayTalkTitle}</p>
+                        )}
                       </div>
 
                       <div className="space-y-2.5 pt-1">
@@ -4350,7 +4078,9 @@ export default function App() {
                         <div>
                           <span className="text-xs text-[#A5B8A3] block">Áudio</span>
                           <p className="text-base text-white">
-                            <strong className="font-extrabold">{dadosFimDeSemana.audioPerson}</strong>{' '}
+                            <strong className="font-extrabold">
+                              {dadosFimDeSemana.audioPerson || '—'}
+                            </strong>{' '}
                             <em className="text-sm font-normal text-[#BDBFBD] italic">
                               Áudio e Vídeo
                             </em>
@@ -4362,7 +4092,7 @@ export default function App() {
                           <div className="space-y-0.5">
                             {dadosFimDeSemana.mics.map((m, i) => (
                               <p key={`mic-${i}`} className="text-base text-white">
-                                <strong className="font-extrabold">{m.name}</strong>{' '}
+                                <strong className="font-extrabold">{m.name || '—'}</strong>{' '}
                                 <em className="text-sm font-normal text-[#BDBFBD] italic">
                                   {m.role}
                                 </em>
@@ -4376,7 +4106,7 @@ export default function App() {
                           <div className="space-y-0.5">
                             {dadosFimDeSemana.attendants.map((att, i) => (
                               <p key={`att-${i}`} className="text-base text-white">
-                                <strong className="font-extrabold">{att.name}</strong>{' '}
+                                <strong className="font-extrabold">{att.name || '—'}</strong>{' '}
                                 <em className="text-sm font-normal text-[#BDBFBD] italic">
                                   {att.role}
                                 </em>
@@ -4386,7 +4116,7 @@ export default function App() {
                         </div>
                       </div>
 
-                      {escalas.length > 0 && podeEnviarDesignacoes && (
+                      {podeEnviarDesignacoes && (
                         <div className={`rounded-2xl p-3 border space-y-2 text-xs ${cardStyle}`}>
                           <div className="flex justify-between items-center">
                             <span className="font-bold text-[#8FA38B] uppercase text-[10px]">
@@ -4406,7 +4136,7 @@ export default function App() {
                               <input
                                 type="text"
                                 required
-                                placeholder="Ex: Discurso Público"
+                                placeholder="Cargo / Parte (ex: Discurso Público)"
                                 value={novoCargo}
                                 onChange={(e) => setNovoCargo(e.target.value)}
                                 className="w-full p-2 rounded-lg bg-[#121A13] border border-[#3A523D] text-white"
@@ -4422,7 +4152,7 @@ export default function App() {
                                 <input
                                   type="text"
                                   required
-                                  placeholder="Ex: Sábado, 12 Dez • 19:30"
+                                  placeholder="Data e hora"
                                   value={novaDataEscala}
                                   onChange={(e) => setNovaDataEscala(e.target.value)}
                                   className="w-full p-2 rounded-lg bg-[#121A13] border border-[#3A523D] text-white"
@@ -4773,7 +4503,7 @@ export default function App() {
                         <input
                           type="text"
                           required
-                          placeholder="Ex: Semana de 7/12 a 13/12"
+                          placeholder="Semana da limpeza"
                           value={cleanWeekLabel}
                           onChange={(e) => setCleanWeekLabel(e.target.value)}
                           className="w-full p-2 rounded-lg bg-[#121A13] border border-[#3A523D] text-white"
@@ -4784,7 +4514,7 @@ export default function App() {
                         <input
                           type="text"
                           required
-                          placeholder="Ex: Grupo 2 - Horto"
+                          placeholder="Nome do grupo responsável"
                           value={cleanGroupName}
                           onChange={(e) => setCleanGroupName(e.target.value)}
                           className="w-full p-2 rounded-lg bg-[#121A13] border border-[#3A523D] text-white"
@@ -4794,7 +4524,7 @@ export default function App() {
                         <label className="block mb-1 opacity-80">Observações:</label>
                         <input
                           type="text"
-                          placeholder="Ex: Salão principal, banheiros e área externa"
+                          placeholder="Observações (opcional)"
                           value={cleanNotes}
                           onChange={(e) => setCleanNotes(e.target.value)}
                           className="w-full p-2 rounded-lg bg-[#121A13] border border-[#3A523D] text-white"
@@ -4835,63 +4565,168 @@ export default function App() {
               )}
 
               {podeVerHistoricoPartes && subAbaEscalasEfetiva === 'historico' && (
-                <div className="hidden md:block space-y-3.5 text-xs">
+                <div className="space-y-3.5 text-xs">
                   <div className={`rounded-2xl p-4 border space-y-3 ${cardStyle}`}>
                     <div className="flex flex-wrap justify-between items-center gap-3">
                       <div>
                         <span className="text-[10px] uppercase tracking-widest text-[#C89B3C] font-extrabold block">
-                          Modo Web • Anciãos e Desenvolvedores • Planilha
+                          Anciãos e Desenvolvedores • PostgreSQL
                         </span>
                         <strong className="text-sm text-white">
                           Histórico de Partes por Pessoa ({pessoasComHistorico.length})
                         </strong>
                       </div>
 
-                      {pessoaAtivaHistorico && (
-                        <div className="flex gap-2 text-[11px] font-bold">
-                          <span className="px-2.5 py-1 rounded-full bg-emerald-950 text-emerald-300 border border-emerald-700">
-                            Publicador:{' '}
-                            {registrosPessoaHistorico.filter((r) => r.roleType === 'Publicador').length}
-                          </span>
-                          <span className="px-2.5 py-1 rounded-full bg-sky-950 text-sky-300 border border-sky-700">
-                            Ajudante:{' '}
-                            {registrosPessoaHistorico.filter((r) => r.roleType === 'Ajudante').length}
-                          </span>
-                        </div>
-                      )}
-                    </div>
-
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
-                      <div>
-                        <label className="block text-[10px] uppercase text-[#8FA38B] font-bold mb-1">
-                          Buscar Pessoa:
-                        </label>
-                        <input
-                          type="text"
-                          placeholder="Digite o nome..."
-                          value={historySearchTerm}
-                          onChange={(e) => setHistorySearchTerm(e.target.value)}
-                          className="w-full p-2 rounded-lg bg-[#121A13] border border-[#3A523D] text-white"
-                        />
-                      </div>
-
-                      <div>
-                        <label className="block text-[10px] uppercase text-[#8FA38B] font-bold mb-1">
-                          Pessoa Selecionada:
-                        </label>
-                        <select
-                          value={pessoaAtivaHistorico}
-                          onChange={(e) => setSelectedHistoryPerson(e.target.value)}
-                          className="w-full p-2 rounded-lg bg-[#121A13] border border-[#3A523D] text-white font-semibold"
+                      <div className="flex flex-wrap items-center gap-2 text-[11px] font-bold">
+                        {pessoaAtivaHistorico && (
+                          <>
+                            <span className="px-2.5 py-1 rounded-full bg-emerald-950 text-emerald-300 border border-emerald-700">
+                              Publicador:{' '}
+                              {registrosPessoaHistorico.filter((r) => r.roleType === 'Publicador').length}
+                            </span>
+                            <span className="px-2.5 py-1 rounded-full bg-sky-950 text-sky-300 border border-sky-700">
+                              Ajudante:{' '}
+                              {registrosPessoaHistorico.filter((r) => r.roleType === 'Ajudante').length}
+                            </span>
+                          </>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setHistPersonName(pessoaAtivaHistorico || '');
+                            setShowManualHistoryForm((prev) => !prev);
+                          }}
+                          className="px-3 py-1 rounded-xl bg-[#466044] hover:bg-[#537150] text-white cursor-pointer"
                         >
-                          {pessoasFiltradasHistorico.map((nome) => (
-                            <option key={nome} value={nome}>
-                              {nome} ({(historicoPorPessoa[nome] || []).length} parte(s))
-                            </option>
-                          ))}
-                        </select>
+                          {showManualHistoryForm ? '✕ Fechar' : '+ Registrar Parte'}
+                        </button>
                       </div>
                     </div>
+
+                    {showManualHistoryForm && (
+                      <form
+                        onSubmit={salvarHistoricoManualNoBanco}
+                        className="p-3 rounded-xl bg-[#121A13]/60 border border-[#2F4231] space-y-2.5"
+                      >
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
+                          <div>
+                            <label className="block text-[10px] uppercase text-[#8FA38B] font-bold mb-1">
+                              Nome da Pessoa:
+                            </label>
+                            <input
+                              type="text"
+                              required
+                              placeholder="Nome do publicador"
+                              value={histPersonName}
+                              onChange={(e) => setHistPersonName(e.target.value)}
+                              className="w-full p-2 rounded-lg bg-[#121A13] border border-[#3A523D] text-white"
+                            />
+                          </div>
+                          <div>
+                            <label className="block text-[10px] uppercase text-[#8FA38B] font-bold mb-1">
+                              Data / Semana:
+                            </label>
+                            <input
+                              type="text"
+                              required
+                              placeholder="Ex: 16/12/2026"
+                              value={histDateStr}
+                              onChange={(e) => setHistDateStr(e.target.value)}
+                              className="w-full p-2 rounded-lg bg-[#121A13] border border-[#3A523D] text-white"
+                            />
+                          </div>
+                        </div>
+
+                        <div className="grid grid-cols-1 md:grid-cols-3 gap-2">
+                          <div>
+                            <label className="block text-[10px] uppercase text-[#8FA38B] font-bold mb-1">
+                              Parte / Designação:
+                            </label>
+                            <input
+                              type="text"
+                              required
+                              placeholder="Ex: Leitura da Bíblia"
+                              value={histPartTitle}
+                              onChange={(e) => setHistPartTitle(e.target.value)}
+                              className="w-full p-2 rounded-lg bg-[#121A13] border border-[#3A523D] text-white"
+                            />
+                          </div>
+                          <div>
+                            <label className="block text-[10px] uppercase text-[#8FA38B] font-bold mb-1">
+                              Função:
+                            </label>
+                            <select
+                              value={histRoleType}
+                              onChange={(e) =>
+                                setHistRoleType(e.target.value as 'Publicador' | 'Ajudante')
+                              }
+                              className="w-full p-2 rounded-lg bg-[#121A13] border border-[#3A523D] text-white"
+                            >
+                              <option value="Publicador">Publicador</option>
+                              <option value="Ajudante">Ajudante</option>
+                            </select>
+                          </div>
+                          <div>
+                            <label className="block text-[10px] uppercase text-[#8FA38B] font-bold mb-1">
+                              Com quem fez (opcional):
+                            </label>
+                            <input
+                              type="text"
+                              placeholder="Nome do parceiro"
+                              value={histPartner}
+                              onChange={(e) => setHistPartner(e.target.value)}
+                              className="w-full p-2 rounded-lg bg-[#121A13] border border-[#3A523D] text-white"
+                            />
+                          </div>
+                        </div>
+
+                        <button
+                          type="submit"
+                          disabled={savingManualHistory}
+                          className="w-full py-2 rounded-lg font-bold bg-emerald-700 hover:bg-emerald-600 disabled:opacity-50 text-white cursor-pointer"
+                        >
+                          {savingManualHistory ? 'Salvando...' : '💾 Salvar Registro no PostgreSQL'}
+                        </button>
+                      </form>
+                    )}
+
+                    {pessoasComHistorico.length > 0 ? (
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+                        <div>
+                          <label className="block text-[10px] uppercase text-[#8FA38B] font-bold mb-1">
+                            Buscar Pessoa:
+                          </label>
+                          <input
+                            type="text"
+                            placeholder="Digite o nome..."
+                            value={historySearchTerm}
+                            onChange={(e) => setHistorySearchTerm(e.target.value)}
+                            className="w-full p-2 rounded-lg bg-[#121A13] border border-[#3A523D] text-white"
+                          />
+                        </div>
+
+                        <div>
+                          <label className="block text-[10px] uppercase text-[#8FA38B] font-bold mb-1">
+                            Pessoa Selecionada:
+                          </label>
+                          <select
+                            value={pessoaAtivaHistorico}
+                            onChange={(e) => setSelectedHistoryPerson(e.target.value)}
+                            className="w-full p-2 rounded-lg bg-[#121A13] border border-[#3A523D] text-white font-semibold"
+                          >
+                            {pessoasFiltradasHistorico.map((nome) => (
+                              <option key={nome} value={nome}>
+                                {nome} ({(historicoPorPessoa[nome] || []).length} parte(s))
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                      </div>
+                    ) : (
+                      <p className="opacity-75 text-center py-3">
+                        Nenhum registro no histórico ainda. Clique em <strong>+ Registrar Parte</strong> para começar do zero.
+                      </p>
+                    )}
                   </div>
 
                   {pessoaAtivaHistorico && (
@@ -4916,6 +4751,7 @@ export default function App() {
                                 <th className="py-2.5 px-3">Parte</th>
                                 <th className="py-2.5 px-3">Função</th>
                                 <th className="py-2.5 px-3">Com quem fez</th>
+                                <th className="py-2.5 px-3 text-right">Ação</th>
                               </tr>
                             </thead>
                             <tbody className="divide-y divide-[#2F4231]/70">
@@ -4923,7 +4759,7 @@ export default function App() {
                                 const ehAjudante = reg.roleType === 'Ajudante';
                                 return (
                                   <tr
-                                    key={`${reg.weekLabel}-${reg.partTitle}-${idx}`}
+                                    key={`${reg.id || reg.weekLabel}-${reg.partTitle}-${idx}`}
                                     className="hover:bg-[#121A13]/40 transition"
                                   >
                                     <td className="py-2.5 px-3 align-top whitespace-nowrap">
@@ -4970,6 +4806,20 @@ export default function App() {
                                         </div>
                                       ) : (
                                         <span className="opacity-60">—</span>
+                                      )}
+                                    </td>
+
+                                    <td className="py-2.5 px-3 align-top text-right">
+                                      {reg.id ? (
+                                        <button
+                                          type="button"
+                                          onClick={() => removerHistoricoManualDoBanco(reg.id!)}
+                                          className="px-2 py-0.5 rounded bg-red-950/90 hover:bg-red-900 text-red-200 border border-red-800/70 text-[10px] font-bold cursor-pointer"
+                                        >
+                                          🗑️
+                                        </button>
+                                      ) : (
+                                        <span className="text-[10px] opacity-50">Auto</span>
                                       )}
                                     </td>
                                   </tr>
@@ -5412,7 +5262,7 @@ export default function App() {
                       );
                       const horasMembro = relatorioEntregue
                         ? relatorioEntregue.totalHours
-                        : +(18 + segMembro / 3600).toFixed(2);
+                        : +(segMembro / 3600).toFixed(2);
                       const timerLiberado = membroTotalPerm || canMemberUseTimer(m);
                       const myServiceLiberado =
                         membroTotalPerm || myServiceUnlockedIds.includes(m.id);
