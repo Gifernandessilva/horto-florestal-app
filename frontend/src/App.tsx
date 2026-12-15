@@ -184,8 +184,6 @@ const MEMBRO_FALLBACK_PADRAO: MemberProfile = {
 
 const SERVICOS_PADRAO: ServicoItem[] = [];
 
-const SEMANAS_PADRAO_HOURGLASS: MidweekMeetingItem[] = [];
-
 const PROGRAMACAO_FIM_DE_SEMANA_PADRAO: Record<string, WeekendScheduleData> = {};
 
 const HORAS_BASE_POR_DIA: Record<number, number> = {};
