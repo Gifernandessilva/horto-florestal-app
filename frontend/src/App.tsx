@@ -45,6 +45,15 @@ interface MonthlyReportItem {
   status: string;
 }
 
+interface MonthlyAttendanceRecord {
+  id: string;
+  monthLabel: string;
+  midweekMeetingsCount: number;
+  midweekTotal: number;
+  weekendMeetingsCount: number;
+  weekendTotal: number;
+}
+
 interface AssignmentItem {
   id: string;
   cargo: string;
@@ -647,6 +656,15 @@ export default function App() {
   const [histPartner, setHistPartner] = useState('');
   const [savingManualHistory, setSavingManualHistory] = useState(false);
 
+  const [attendanceList, setAttendanceList] = useState<MonthlyAttendanceRecord[]>([]);
+  const [showAttendanceForm, setShowAttendanceForm] = useState(false);
+  const [attMonthLabel, setAttMonthLabel] = useState('Dezembro de 2026');
+  const [attMidweekCount, setAttMidweekCount] = useState<number>(4);
+  const [attMidweekTotal, setAttMidweekTotal] = useState<string>('');
+  const [attWeekendCount, setAttWeekendCount] = useState<number>(4);
+  const [attWeekendTotal, setAttWeekendTotal] = useState<string>('');
+  const [savingAttendance, setSavingAttendance] = useState(false);
+
   const [activeTab, setActiveTab] = useState<Tab>('inicio');
   const [scheduleSubTab, setScheduleSubTab] = useState<ScheduleSubTab>('meio_de_semana');
   const [selectedWeekIndex, setSelectedWeekIndex] = useState<number>(0);
@@ -872,6 +890,52 @@ export default function App() {
     } catch {
       alert('Erro ao remover registro do PostgreSQL.');
     }
+  };
+
+  const salvarAssistenciaMensalNoBanco = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!attMonthLabel.trim()) return;
+
+    setSavingAttendance(true);
+    try {
+      const res = await fetch(`${API_URL}/attendance`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          monthLabel: attMonthLabel.trim(),
+          midweekMeetingsCount: Math.max(1, Number(attMidweekCount) || 1),
+          midweekTotal: Math.max(0, Number(attMidweekTotal) || 0),
+          weekendMeetingsCount: Math.max(1, Number(attWeekendCount) || 1),
+          weekendTotal: Math.max(0, Number(attWeekendTotal) || 0),
+        }),
+      });
+
+      if (res.ok) {
+        const salvo: MonthlyAttendanceRecord = await res.json();
+        setAttendanceList((prev) => {
+          const existe = prev.some((item) => item.monthLabel === salvo.monthLabel);
+          if (existe) {
+            return prev.map((item) => (item.monthLabel === salvo.monthLabel ? salvo : item));
+          }
+          return [...prev, salvo];
+        });
+        setShowAttendanceForm(false);
+        alert(`✅ Assistência de "${salvo.monthLabel}" gravada no PostgreSQL (Neon)!`);
+      }
+    } catch {
+      alert('Erro ao salvar assistência mensal no PostgreSQL.');
+    } finally {
+      setSavingAttendance(false);
+    }
+  };
+
+  const preencherEdicaoAssistencia = (reg: MonthlyAttendanceRecord) => {
+    setAttMonthLabel(reg.monthLabel);
+    setAttMidweekCount(reg.midweekMeetingsCount);
+    setAttMidweekTotal(String(reg.midweekTotal));
+    setAttWeekendCount(reg.weekendMeetingsCount);
+    setAttWeekendTotal(String(reg.weekendTotal));
+    setShowAttendanceForm(true);
   };
 
   const carregarAnotacoesDoBanco = useCallback(async (memberId: string) => {
@@ -1201,6 +1265,7 @@ export default function App() {
           resCleaning,
           resServicos,
           resPartsHistory,
+          resAttendance,
         ] = await Promise.all([
           fetch(`${API_URL}/members`).catch(() => null),
           fetch(`${API_URL}/assignments`).catch(() => null),
@@ -1208,6 +1273,7 @@ export default function App() {
           fetch(`${API_URL}/cleaning-schedules`).catch(() => null),
           fetch(`${API_URL}/servicos`).catch(() => null),
           fetch(`${API_URL}/parts-history`).catch(() => null),
+          fetch(`${API_URL}/attendance`).catch(() => null),
         ]);
 
         let listaMembros: MemberProfile[] = [];
@@ -1246,6 +1312,11 @@ export default function App() {
         if (resPartsHistory && resPartsHistory.ok) {
           const dadosHist: ManualPartHistoryRecord[] = await resPartsHistory.json();
           if (Array.isArray(dadosHist)) setManualPartsHistory(dadosHist);
+        }
+
+        if (resAttendance && resAttendance.ok) {
+          const dadosAtt: MonthlyAttendanceRecord[] = await resAttendance.json();
+          if (Array.isArray(dadosAtt)) setAttendanceList(dadosAtt);
         }
 
         const listaFinalMembros: MemberProfile[] =
@@ -5214,6 +5285,155 @@ export default function App() {
                   </>
                 )}
               </div>
+
+              {podeVerTodasHoras && (
+                <div className={`rounded-2xl p-4 border mb-4 space-y-3 text-xs ${cardStyle}`}>
+                  <div className="flex justify-between items-center gap-2">
+                    <div>
+                      <span className="text-[10px] uppercase tracking-widest text-sky-400 font-extrabold block">
+                        Assistência às Reuniões • PostgreSQL
+                      </span>
+                      <strong className="text-xs text-white">
+                        Assistência Mensal ({attendanceList.length})
+                      </strong>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setShowAttendanceForm((prev) => !prev)}
+                      className="text-[11px] bg-[#466044] hover:bg-[#537150] text-white px-2.5 py-1.5 rounded-xl font-bold cursor-pointer"
+                    >
+                      {showAttendanceForm ? '✕ Fechar' : '+ Lançar Mês'}
+                    </button>
+                  </div>
+
+                  {showAttendanceForm && (
+                    <form
+                      onSubmit={salvarAssistenciaMensalNoBanco}
+                      className="p-3 rounded-xl bg-[#121A13]/60 border border-[#2F4231] space-y-2.5"
+                    >
+                      <div>
+                        <label className="block mb-1 text-[#A5B8A3]">Mês de Referência:</label>
+                        <input
+                          type="text"
+                          required
+                          placeholder="Ex: Dezembro de 2026"
+                          value={attMonthLabel}
+                          onChange={(e) => setAttMonthLabel(e.target.value)}
+                          className="w-full p-2 rounded-lg bg-[#121A13] border border-[#3A523D] text-white"
+                        />
+                      </div>
+
+                      <div className="grid grid-cols-2 gap-2">
+                        <div>
+                          <label className="block mb-1 text-[#A5B8A3]">Reuniões Meio Sem.:</label>
+                          <input
+                            type="number"
+                            min={1}
+                            required
+                            value={attMidweekCount}
+                            onChange={(e) => setAttMidweekCount(Number(e.target.value))}
+                            className="w-full p-2 rounded-lg bg-[#121A13] border border-[#3A523D] text-white"
+                          />
+                        </div>
+                        <div>
+                          <label className="block mb-1 text-[#A5B8A3]">Total Meio Sem.:</label>
+                          <input
+                            type="number"
+                            min={0}
+                            required
+                            placeholder="Ex: 240"
+                            value={attMidweekTotal}
+                            onChange={(e) => setAttMidweekTotal(e.target.value)}
+                            className="w-full p-2 rounded-lg bg-[#121A13] border border-[#3A523D] text-white"
+                          />
+                        </div>
+                      </div>
+
+                      <div className="grid grid-cols-2 gap-2">
+                        <div>
+                          <label className="block mb-1 text-[#A5B8A3]">Reuniões Fim Sem.:</label>
+                          <input
+                            type="number"
+                            min={1}
+                            required
+                            value={attWeekendCount}
+                            onChange={(e) => setAttWeekendCount(Number(e.target.value))}
+                            className="w-full p-2 rounded-lg bg-[#121A13] border border-[#3A523D] text-white"
+                          />
+                        </div>
+                        <div>
+                          <label className="block mb-1 text-[#A5B8A3]">Total Fim Sem.:</label>
+                          <input
+                            type="number"
+                            min={0}
+                            required
+                            placeholder="Ex: 280"
+                            value={attWeekendTotal}
+                            onChange={(e) => setAttWeekendTotal(e.target.value)}
+                            className="w-full p-2 rounded-lg bg-[#121A13] border border-[#3A523D] text-white"
+                          />
+                        </div>
+                      </div>
+
+                      <button
+                        type="submit"
+                        disabled={savingAttendance}
+                        className="w-full py-2 rounded-lg font-bold bg-emerald-700 hover:bg-emerald-600 disabled:opacity-50 text-white cursor-pointer"
+                      >
+                        {savingAttendance ? 'Salvando...' : '💾 Salvar Assistência no PostgreSQL'}
+                      </button>
+                    </form>
+                  )}
+
+                  {attendanceList.length > 0 ? (
+                    <div className="space-y-2">
+                      {attendanceList.map((att) => {
+                        const mediaMeio = Math.round(
+                          att.midweekTotal / Math.max(1, att.midweekMeetingsCount)
+                        );
+                        const mediaFim = Math.round(
+                          att.weekendTotal / Math.max(1, att.weekendMeetingsCount)
+                        );
+                        return (
+                          <div
+                            key={att.id}
+                            className="p-3 rounded-xl bg-[#121A13]/45 border border-[#2F4231] space-y-2"
+                          >
+                            <div className="flex justify-between items-center">
+                              <strong className="text-sm text-white">📅 {att.monthLabel}</strong>
+                              <button
+                                type="button"
+                                onClick={() => preencherEdicaoAssistencia(att)}
+                                className="px-2 py-0.5 rounded bg-[#253526] hover:bg-[#314733] text-white border border-[#4A634C] text-[10px] font-bold cursor-pointer"
+                              >
+                                ✏️ Editar
+                              </button>
+                            </div>
+                            <div className="grid grid-cols-2 gap-2 text-[11px]">
+                              <div className="p-2 rounded-lg bg-[#1A261C] border border-[#2F4231]">
+                                <span className="text-[#A5B8A3] block">Meio de Semana</span>
+                                <strong className="text-white">
+                                  Média: {mediaMeio} ({att.midweekTotal} / {att.midweekMeetingsCount} reun.)
+                                </strong>
+                              </div>
+                              <div className="p-2 rounded-lg bg-[#1A261C] border border-[#2F4231]">
+                                <span className="text-[#A5B8A3] block">Fim de Semana</span>
+                                <strong className="text-emerald-300">
+                                  Média: {mediaFim} ({att.weekendTotal} / {att.weekendMeetingsCount} reun.)
+                                </strong>
+                              </div>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  ) : (
+                    <p className="text-[11px] opacity-75 text-center py-2">
+                      Nenhuma assistência registrada ainda. Toque em <strong>+ Lançar Mês</strong> para registrar.
+                    </p>
+                  )}
+                </div>
+              )}
 
               <div className={`rounded-2xl p-4 border mb-4 space-y-2.5 text-xs ${cardStyle}`}>
                 <div>
