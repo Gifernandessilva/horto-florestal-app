@@ -1,5 +1,6 @@
 /* cspell:disable */
 import { useState, useEffect, useCallback, useRef } from 'react';
+import AdminPanel from './AdminPanel';
 import L from 'leaflet';
 
 type Tab = 'inicio' | 'campo' | 'escalas' | 'territorios' | 'relatorios';
@@ -679,6 +680,7 @@ export default function App() {
   const [showWeekendEditor, setShowWeekendEditor] = useState(false);
 
   const [darkMode, setDarkMode] = useState(true);
+  const [isAdminMode, setIsAdminMode] = useState(false);
   const [isOnline, setIsOnline] = useState(navigator.onLine);
   const [loadingDb, setLoadingDb] = useState(true);
 
@@ -1228,6 +1230,7 @@ export default function App() {
         setElapsedSeconds(estado.seconds);
       } else {
         setManualLogout(true);
+        setIsAdminMode(false);
         localStorage.removeItem('@horto:current_user_id');
         setIsRunning(false);
         setElapsedSeconds(0);
@@ -2423,6 +2426,22 @@ export default function App() {
     );
   }
 
+  if (isAdminMode && ehAnciaoOuDev) {
+    return (
+      <AdminPanel
+        apiUrl={API_URL}
+        currentUser={currentUser}
+        members={members}
+        midweekMeetings={midweekMeetings}
+        servicosList={servicosList}
+        attendanceList={attendanceList}
+        mesAtual={MES_ATUAL}
+        onRefreshData={() => carregarDadosDoBanco(true)}
+        onExitAdmin={() => setIsAdminMode(false)}
+      />
+    );
+  }
+
   const logsDoBanco = currentUser.timeLogs || [];
   const segundosNoBanco = logsDoBanco.reduce((acc, item) => acc + item.durationSec, 0);
   const overridesDoMembro = horasAjustadasPorMembro[currentUser.id] || {};
@@ -2618,6 +2637,16 @@ export default function App() {
               >
                 {isOnline ? '🗄️ PostgreSQL Online' : '⚡ Offline'}
               </span>
+
+              {ehAnciaoOuDev && (
+                <button
+                  type="button"
+                  onClick={() => setIsAdminMode(true)}
+                  className="px-2.5 py-1 rounded-full text-[11px] font-bold bg-[#9E8B5E] hover:bg-[#8A784E] text-white cursor-pointer"
+                >
+                  🛡️ Admin
+                </button>
+              )}
 
               <button
                 type="button"
