@@ -3,7 +3,7 @@ import { useState, useEffect, useCallback, useRef } from 'react';
 import L from 'leaflet';
 
 type Tab = 'inicio' | 'campo' | 'escalas' | 'territorios' | 'relatorios';
-type ScheduleSubTab = 'meio_de_semana' | 'fim_de_semana' | 'servico';
+type ScheduleSubTab = 'meio_de_semana' | 'fim_de_semana' | 'servico' | 'historico';
 
 interface DrawnArea {
   id: string;
@@ -75,6 +75,15 @@ interface MidweekMeetingItem {
   partsJson: string;
 }
 
+interface PersonPartHistoryItem {
+  weekLabel: string;
+  meetingDate: string;
+  section: string;
+  partTitle: string;
+  roleType: 'Publicador' | 'Ajudante';
+  partner?: string;
+}
+
 interface WeekendScheduleData {
   weekKey: string;
   meetingDate: string;
@@ -133,10 +142,26 @@ interface MemberProfile {
   monthlyReports?: MonthlyReportItem[];
 }
 
-const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:3000/api';
+const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:3000';
 const MES_ATUAL = '2026-12';
 const DIAS_NOVEMBRO = 30;
 const CENTRO_HORTO: [number, number] = [-9.9508, -67.8248];
+
+const MEMBRO_FALLBACK_PADRAO: MemberProfile = {
+  id: 'local-default-member',
+  name: 'Membro Padrão',
+  phone: '',
+  pin: '',
+  role: 'DESENVOLVEDOR+PIONEIRO_REGULAR',
+  monthlyGoal: 50,
+  yearlyGoal: 600,
+  canUseTimer: true,
+  canViewAllHours: true,
+  canAssignParts: true,
+  serviceGroup: 'Grupo 1 - Horto',
+  timeLogs: [],
+  monthlyReports: [],
+};
 
 const SERVICOS_PADRAO: ServicoItem[] = [
   {
@@ -651,6 +676,79 @@ function parseParts(partsJson: string): MidweekPart[] {
   }
 }
 
+function buildPeoplePartsHistory(meetings: MidweekMeetingItem[]): Record<string, PersonPartHistoryItem[]> {
+  const map: Record<string, PersonPartHistoryItem[]> = {};
+
+  const addEntry = (rawName: string | undefined, entry: PersonPartHistoryItem) => {
+    const clean = (rawName || '').trim();
+    if (!clean) return;
+    if (!map[clean]) map[clean] = [];
+    map[clean].push(entry);
+  };
+
+  meetings.forEach((m) => {
+    const partes = parseParts(m.partsJson);
+    const cab = partes.find((p) => p.section === 'Cabecalho');
+    const meetingDate = cab?.title ? cab.title.split(' • ')[0].trim() : m.weekLabel;
+
+    addEntry(m.chairman, {
+      weekLabel: m.weekLabel,
+      meetingDate,
+      section: 'Presidência',
+      partTitle: 'Presidente da Reunião',
+      roleType: 'Publicador',
+    });
+
+    addEntry(m.openingPrayer, {
+      weekLabel: m.weekLabel,
+      meetingDate,
+      section: 'Oração',
+      partTitle: 'Oração Inicial',
+      roleType: 'Publicador',
+    });
+
+    addEntry(m.closingPrayer, {
+      weekLabel: m.weekLabel,
+      meetingDate,
+      section: 'Oração',
+      partTitle: 'Oração Final',
+      roleType: 'Publicador',
+    });
+
+    partes.forEach((p) => {
+      if (p.section === 'Cabecalho') return;
+      if (p.section === 'ÁUDIO/VÍDEO & INDICADORES') return;
+
+      const titular = (p.assignee || '').trim();
+      const ajudante = (p.assistant || '').trim();
+
+      if (titular) {
+        addEntry(titular, {
+          weekLabel: m.weekLabel,
+          meetingDate,
+          section: p.section,
+          partTitle: p.title,
+          roleType: 'Publicador',
+          partner: ajudante || undefined,
+        });
+      }
+
+      if (ajudante) {
+        addEntry(ajudante, {
+          weekLabel: m.weekLabel,
+          meetingDate,
+          section: p.section,
+          partTitle: p.title,
+          roleType: 'Ajudante',
+          partner: titular || undefined,
+        });
+      }
+    });
+  });
+
+  return map;
+}
+
 function lerCronometroDoUtilizador(userId: string) {
   const savedTimer = localStorage.getItem(`@horto:timer_${userId}`);
   if (savedTimer) {
@@ -877,11 +975,10 @@ export default function App() {
   const [midweekMeetings, setMidweekMeetings] = useState<MidweekMeetingItem[]>([]);
   const [cleaningSchedules, setCleaningSchedules] = useState<CleaningScheduleItem[]>([]);
 
-  // Estados consolidados de Serviços e Grupos de Saída de Campo (1:N)
   const [servicosList, setServicosList] = useState<ServicoItem[]>(() => {
     try {
       const saved = JSON.parse(localStorage.getItem('@horto:servicos_list') || 'null');
-      return Array.isArray(saved) && saved.length > 0 ? saved : SERVICOS_PADRAO;
+      return Array.isArray(saved) ? saved : SERVICOS_PADRAO;
     } catch {
       return SERVICOS_PADRAO;
     }
@@ -894,7 +991,10 @@ export default function App() {
   const [editServicoDescricao, setEditServicoDescricao] = useState('');
   const [novoGrupoNome, setNovoGrupoNome] = useState('');
   const [novoGrupoDescricao, setNovoGrupoDescricao] = useState('');
-  const [novoGrupoServicoId, setNovoGrupoServicoId] = useState<string>(SERVICOS_PADRAO[0].id);
+  const [novoGrupoServicoId, setNovoGrupoServicoId] = useState<string>('');
+
+  const [selectedHistoryPerson, setSelectedHistoryPerson] = useState<string>('');
+  const [historySearchTerm, setHistorySearchTerm] = useState<string>('');
 
   const [activeTab, setActiveTab] = useState<Tab>('inicio');
   const [scheduleSubTab, setScheduleSubTab] = useState<ScheduleSubTab>('meio_de_semana');
@@ -1065,6 +1165,20 @@ export default function App() {
 
   const centralizarMapaNoHorto = () => {
     setFocoMapa([...CENTRO_HORTO]);
+  };
+
+  const podeVerHistoricoPartes = isElderOrDev(currentUser);
+  const subAbaEscalasEfetiva: ScheduleSubTab =
+    !podeVerHistoricoPartes && scheduleSubTab === 'historico'
+      ? 'meio_de_semana'
+      : scheduleSubTab;
+
+  const abrirHistoricoDaPessoa = (nomePessoa: string) => {
+    if (!podeVerHistoricoPartes) return;
+    setSelectedHistoryPerson(nomePessoa);
+    setHistorySearchTerm('');
+    setActiveTab('escalas');
+    setScheduleSubTab('historico');
   };
 
   const carregarAnotacoesDoBanco = useCallback(async (memberId: string) => {
@@ -1367,48 +1481,89 @@ export default function App() {
     [carregarAnotacoesDoBanco]
   );
 
+  const sincronizarServicosDoBanco = useCallback(async () => {
+    try {
+      const res = await fetch(`${API_URL}/servicos`);
+      if (res.ok) {
+        const dadosSrv: ServicoItem[] = await res.json();
+        if (Array.isArray(dadosSrv)) {
+          setServicosList(dadosSrv);
+          setNovoGrupoServicoId((prev) =>
+            dadosSrv.some((s) => s.id === prev) ? prev : dadosSrv[0]?.id || ''
+          );
+        }
+      }
+    } catch {
+      // Offline: mantém estado atual
+    }
+  }, []);
+
   const carregarDadosDoBanco = useCallback(
     async (ignorarSelecaoAutomatica = false) => {
       try {
         const [resMembers, resAssignments, resMidweek, resCleaning, resServicos] = await Promise.all([
-          fetch(`${API_URL}/members`),
-          fetch(`${API_URL}/assignments`),
-          fetch(`${API_URL}/midweek-meetings`),
-          fetch(`${API_URL}/cleaning-schedules`),
+          fetch(`${API_URL}/members`).catch(() => null),
+          fetch(`${API_URL}/assignments`).catch(() => null),
+          fetch(`${API_URL}/midweek-meetings`).catch(() => null),
+          fetch(`${API_URL}/cleaning-schedules`).catch(() => null),
           fetch(`${API_URL}/servicos`).catch(() => null),
         ]);
 
-        if (resMembers.ok && resAssignments.ok) {
-          const listaMembros: MemberProfile[] = await resMembers.json();
-          const listaEscalas: AssignmentItem[] = await resAssignments.json();
-
-          setMembers(listaMembros);
-          setEscalas(listaEscalas);
-
-          if (resMidweek.ok) setMidweekMeetings(await resMidweek.json());
-          if (resCleaning.ok) setCleaningSchedules(await resCleaning.json());
-          if (resServicos && resServicos.ok) {
-            const dadosSrv: ServicoItem[] = await resServicos.json();
-            if (Array.isArray(dadosSrv) && dadosSrv.length > 0) {
-              setServicosList(dadosSrv);
-            }
+        let listaMembros: MemberProfile[] = [];
+        if (resMembers && resMembers.ok) {
+          const dadosMembros = await resMembers.json();
+          if (Array.isArray(dadosMembros)) {
+            listaMembros = dadosMembros;
           }
+        }
 
-          setMembroDesignadoId((prev) => prev || listaMembros[0]?.id || '');
+        if (resAssignments && resAssignments.ok) {
+          const dadosEscalas = await resAssignments.json();
+          if (Array.isArray(dadosEscalas)) setEscalas(dadosEscalas);
+        }
 
-          if (!ignorarSelecaoAutomatica) {
-            const savedUserId = localStorage.getItem('@horto:current_user_id');
-            const encontrado = savedUserId
-              ? listaMembros.find((m) => m.id === savedUserId)
-              : listaMembros.find((m) => m.name === 'Taylyson') || listaMembros[0];
+        if (resMidweek && resMidweek.ok) {
+          const dadosMidweek = await resMidweek.json();
+          if (Array.isArray(dadosMidweek)) setMidweekMeetings(dadosMidweek);
+        }
 
-            if (encontrado) {
-              aplicarUtilizador(encontrado, listaMembros);
-            }
+        if (resCleaning && resCleaning.ok) {
+          const dadosCleaning = await resCleaning.json();
+          if (Array.isArray(dadosCleaning)) setCleaningSchedules(dadosCleaning);
+        }
+
+        if (resServicos && resServicos.ok) {
+          const dadosSrv: ServicoItem[] = await resServicos.json();
+          if (Array.isArray(dadosSrv)) {
+            setServicosList(dadosSrv);
+            setNovoGrupoServicoId((prev) =>
+              dadosSrv.some((s) => s.id === prev) ? prev : dadosSrv[0]?.id || ''
+            );
+          }
+        }
+
+        const listaFinalMembros: MemberProfile[] =
+          listaMembros.length > 0 ? listaMembros : [MEMBRO_FALLBACK_PADRAO];
+
+        setMembers(listaFinalMembros);
+        setMembroDesignadoId((prev) => prev || listaFinalMembros[0]?.id || '');
+
+        if (!ignorarSelecaoAutomatica) {
+          const savedUserId = localStorage.getItem('@horto:current_user_id');
+          const encontrado = savedUserId
+            ? listaFinalMembros.find((m) => m.id === savedUserId) || listaFinalMembros[0]
+            : listaFinalMembros.find((m) => m.name === 'Taylyson') || listaFinalMembros[0];
+
+          if (encontrado) {
+            aplicarUtilizador(encontrado, listaFinalMembros);
           }
         }
       } catch (err) {
         console.warn('Modo Offline: a usar cache local.', err);
+        if (!ignorarSelecaoAutomatica) {
+          setMembers((prev) => (prev.length > 0 ? prev : [MEMBRO_FALLBACK_PADRAO]));
+          aplicarUtilizador(MEMBRO_FALLBACK_PADRAO, [MEMBRO_FALLBACK_PADRAO]);
+        }
       } finally {
         setLoadingDb(false);
       }
@@ -1468,7 +1623,6 @@ export default function App() {
 
   const ancioesDisponiveis = members.filter((m) => isElderOrDev(m));
 
-  // Funções de Serviços e Grupos de Saída de Campo (1:N)
   const criarServicoConsolidado = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!novoServicoNome.trim()) return;
@@ -1486,7 +1640,7 @@ export default function App() {
       });
       if (res.ok) {
         const criado: ServicoItem = await res.json();
-        setServicosList((prev) => [...prev, { ...criado, gruposSaidaCampo: criado.gruposSaidaCampo || [] }]);
+        await sincronizarServicosDoBanco();
         setNovoGrupoServicoId(criado.id);
         setNovoServicoNome('');
         setNovoServicoDescricao('');
@@ -1536,18 +1690,7 @@ export default function App() {
         body: JSON.stringify(payload),
       });
       if (res.ok) {
-        const atualizado: ServicoItem = await res.json();
-        setServicosList((prev) =>
-          prev.map((srv) =>
-            srv.id === servicoId
-              ? {
-                  ...srv,
-                  nome: atualizado.nome ?? payload.nome,
-                  descricao: atualizado.descricao ?? payload.descricao,
-                }
-              : srv
-          )
-        );
+        await sincronizarServicosDoBanco();
         cancelarEdicaoServico();
         return;
       }
@@ -1576,7 +1719,14 @@ export default function App() {
     if (!window.confirm(msgConfirmacao)) return;
 
     try {
-      await fetch(`${API_URL}/servicos/${servicoId}`, { method: 'DELETE' });
+      const res = await fetch(`${API_URL}/servicos/${servicoId}`, { method: 'DELETE' });
+      if (res.ok) {
+        await sincronizarServicosDoBanco();
+        if (editingServicoId === servicoId) {
+          cancelarEdicaoServico();
+        }
+        return;
+      }
     } catch {
       // Fallback local
     }
@@ -1598,7 +1748,43 @@ export default function App() {
     e.preventDefault();
     if (!novoGrupoNome.trim()) return;
 
-    const servicoAlvoId = novoGrupoServicoId || servicosList[0]?.id;
+    let listaAtualServicos = [...servicosList];
+    const servicoExiste = listaAtualServicos.some((s) => s.id === novoGrupoServicoId);
+    let servicoAlvoId = servicoExiste ? novoGrupoServicoId : listaAtualServicos[0]?.id;
+
+    if (!servicoAlvoId) {
+      try {
+        const resSrv = await fetch(`${API_URL}/servicos`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            nome: 'Saída de Campo',
+            descricao: 'Atividades regulares de campo',
+          }),
+        });
+        if (resSrv.ok) {
+          const srvCriado: ServicoItem = await resSrv.json();
+          servicoAlvoId = srvCriado.id;
+          listaAtualServicos = [{ ...srvCriado, gruposSaidaCampo: srvCriado.gruposSaidaCampo || [] }];
+          setNovoGrupoServicoId(srvCriado.id);
+        }
+      } catch {
+        // Fallback local se offline
+      }
+    }
+
+    if (!servicoAlvoId) {
+      const srvLocal: ServicoItem = {
+        id: crypto.randomUUID(),
+        nome: 'Saída de Campo',
+        descricao: 'Atividades regulares de campo',
+        gruposSaidaCampo: [],
+      };
+      listaAtualServicos = [srvLocal];
+      servicoAlvoId = srvLocal.id;
+      setNovoGrupoServicoId(srvLocal.id);
+    }
+
     const payload = {
       nome: novoGrupoNome.trim(),
       descricao: novoGrupoDescricao.trim() || undefined,
@@ -1612,14 +1798,7 @@ export default function App() {
         body: JSON.stringify(payload),
       });
       if (res.ok) {
-        const grupoCriado: CampoGrupoItem = await res.json();
-        setServicosList((prev) =>
-          prev.map((srv) =>
-            srv.id === servicoAlvoId
-              ? { ...srv, gruposSaidaCampo: [...(srv.gruposSaidaCampo || []), grupoCriado] }
-              : srv
-          )
-        );
+        await sincronizarServicosDoBanco();
         setNovoGrupoNome('');
         setNovoGrupoDescricao('');
         return;
@@ -1634,8 +1813,9 @@ export default function App() {
       descricao: payload.descricao,
       servicoId: servicoAlvoId,
     };
-    setServicosList((prev) =>
-      prev.map((srv) =>
+
+    setServicosList(
+      listaAtualServicos.map((srv) =>
         srv.id === servicoAlvoId
           ? { ...srv, gruposSaidaCampo: [...(srv.gruposSaidaCampo || []), grupoLocal] }
           : srv
@@ -1647,7 +1827,13 @@ export default function App() {
 
   const removerGrupoSaidaCampoConsolidado = async (servicoId: string, grupoId: string) => {
     try {
-      await fetch(`${API_URL}/servicos/grupos-saida-campo/${grupoId}`, { method: 'DELETE' });
+      const res = await fetch(`${API_URL}/servicos/grupos-saida-campo/${grupoId}`, {
+        method: 'DELETE',
+      });
+      if (res.ok) {
+        await sincronizarServicosDoBanco();
+        return;
+      }
     } catch {
       // Fallback local
     }
@@ -2275,10 +2461,36 @@ export default function App() {
         setNewModality('PUBLICADOR');
         setNewGoal(0);
         alert(`🎉 Membro "${criado.name}" registado com sucesso no PostgreSQL!`);
+        return;
       }
     } catch {
-      alert('Erro ao registar membro. Verifique se o backend está a correr.');
+      // Fallback local caso rota /members não exista
     }
+
+    const criadoLocal: MemberProfile = {
+      id: crypto.randomUUID(),
+      name: newName.trim(),
+      phone: newPhone.trim(),
+      pin: '1234',
+      role: roleFinal,
+      monthlyGoal: newGoal,
+      yearlyGoal: newGoal * 12,
+      serviceGroup: newGroup,
+      canUseTimer: true,
+      canViewAllHours: true,
+      canAssignParts: true,
+      timeLogs: [],
+      monthlyReports: [],
+    };
+    const novaLista = [...members, criadoLocal];
+    setMembers(novaLista);
+    aplicarUtilizador(criadoLocal, novaLista);
+    setShowNewMemberForm(false);
+    setNewName('');
+    setNewPhone('');
+    setNewDesignation('NENHUMA');
+    setNewModality('PUBLICADOR');
+    setNewGoal(0);
   };
 
   const selecionarUsuario = (u: MemberProfile) => {
@@ -2511,6 +2723,23 @@ export default function App() {
     return resultado;
   })();
 
+  const historicoPorPessoa = buildPeoplePartsHistory(listaSemanasDisponiveis);
+  const pessoasComHistorico = Object.keys(historicoPorPessoa).sort((a, b) =>
+    a.localeCompare(b, 'pt-BR')
+  );
+  const pessoasFiltradasHistorico = pessoasComHistorico.filter((nome) =>
+    nome.toLowerCase().includes(historySearchTerm.trim().toLowerCase())
+  );
+  const pessoaAtivaHistorico =
+    selectedHistoryPerson && historicoPorPessoa[selectedHistoryPerson]
+      ? selectedHistoryPerson
+      : historicoPorPessoa[currentUser.name]
+      ? currentUser.name
+      : pessoasFiltradasHistorico[0] || pessoasComHistorico[0] || '';
+  const registrosPessoaHistorico = pessoaAtivaHistorico
+    ? historicoPorPessoa[pessoaAtivaHistorico] || []
+    : [];
+
   const indiceSeguro =
     selectedWeekIndex < listaSemanasDisponiveis.length ? selectedWeekIndex : 0;
   const semanaSelecionada = listaSemanasDisponiveis[indiceSeguro] || null;
@@ -2580,10 +2809,15 @@ export default function App() {
   };
 
   const quadraAtiva = areasDesenhadas.find((a) => a.id === activeAreaId) || null;
+  const mostrarHistoricoWeb = podeVerHistoricoPartes && subAbaEscalasEfetiva === 'historico';
 
   return (
     <div className={darkMode ? 'bg-[#121A13] text-[#EAECE9] min-h-screen' : 'bg-[#2C3A2B] text-white min-h-screen'}>
-      <div className="max-w-md mx-auto p-5 flex flex-col justify-between min-h-screen font-sans">
+      <div
+        className={`${
+          mostrarHistoricoWeb ? 'max-w-md md:max-w-4xl' : 'max-w-md'
+        } mx-auto p-5 flex flex-col justify-between min-h-screen font-sans transition-all`}
+      >
         <div>
           <div className="flex justify-between items-center mb-4">
             <button
@@ -3230,7 +3464,7 @@ export default function App() {
                 </button>
 
                 {podeEnviarDesignacoes ? (
-                  scheduleSubTab === 'fim_de_semana' ? (
+                  subAbaEscalasEfetiva === 'fim_de_semana' ? (
                     <button
                       type="button"
                       onClick={() => {
@@ -3241,7 +3475,7 @@ export default function App() {
                     >
                       {showWeekendEditor ? '✕ Fechar' : '✏️ Editar'}
                     </button>
-                  ) : (
+                  ) : subAbaEscalasEfetiva === 'meio_de_semana' ? (
                     <button
                       type="button"
                       onClick={() => {
@@ -3258,6 +3492,8 @@ export default function App() {
                     >
                       {showNewMidweekForm ? '✕ Fechar' : '+ Semana'}
                     </button>
+                  ) : (
+                    <div className="w-9" />
                   )
                 ) : (
                   <div className="w-9" />
@@ -3301,43 +3537,60 @@ export default function App() {
                 </div>
               )}
 
-              <div className="grid grid-cols-3 border-b border-[#2F4231] text-[11px] font-extrabold uppercase tracking-wider">
+              <div
+                className={`grid ${
+                  podeVerHistoricoPartes ? 'grid-cols-3 md:grid-cols-4' : 'grid-cols-3'
+                } border-b border-[#2F4231] text-[10px] font-extrabold uppercase tracking-wider`}
+              >
                 <button
                   type="button"
                   onClick={() => setScheduleSubTab('meio_de_semana')}
                   className={`py-2.5 text-center border-b-2 transition cursor-pointer ${
-                    scheduleSubTab === 'meio_de_semana'
+                    subAbaEscalasEfetiva === 'meio_de_semana'
                       ? 'border-[#C89B3C] text-[#C89B3C]'
                       : 'border-transparent text-[#8FA38B]'
                   }`}
                 >
-                  Meio de Semana
+                  Meio Sem.
                 </button>
                 <button
                   type="button"
                   onClick={() => setScheduleSubTab('fim_de_semana')}
                   className={`py-2.5 text-center border-b-2 transition cursor-pointer ${
-                    scheduleSubTab === 'fim_de_semana'
+                    subAbaEscalasEfetiva === 'fim_de_semana'
                       ? 'border-[#C89B3C] text-[#C89B3C]'
                       : 'border-transparent text-[#8FA38B]'
                   }`}
                 >
-                  Fim de Semana
+                  Fim Sem.
                 </button>
                 <button
                   type="button"
                   onClick={() => setScheduleSubTab('servico')}
                   className={`py-2.5 text-center border-b-2 transition cursor-pointer ${
-                    scheduleSubTab === 'servico'
+                    subAbaEscalasEfetiva === 'servico'
                       ? 'border-[#C89B3C] text-[#C89B3C]'
                       : 'border-transparent text-[#8FA38B]'
                   }`}
                 >
                   Serviço
                 </button>
+                {podeVerHistoricoPartes && (
+                  <button
+                    type="button"
+                    onClick={() => setScheduleSubTab('historico')}
+                    className={`hidden md:block py-2.5 text-center border-b-2 transition cursor-pointer ${
+                      subAbaEscalasEfetiva === 'historico'
+                        ? 'border-[#C89B3C] text-[#C89B3C]'
+                        : 'border-transparent text-[#8FA38B]'
+                    }`}
+                  >
+                    Histórico
+                  </button>
+                )}
               </div>
 
-              {showNewMidweekForm && podeEnviarDesignacoes && scheduleSubTab === 'meio_de_semana' && (
+              {showNewMidweekForm && podeEnviarDesignacoes && subAbaEscalasEfetiva === 'meio_de_semana' && (
                 <form onSubmit={salvarReuniaoMeioSemana} className={`rounded-2xl p-4 border space-y-2.5 text-xs ${cardStyle}`}>
                   <h3 className="font-bold text-sm text-emerald-400">
                     {editingMidweekId
@@ -3431,7 +3684,7 @@ export default function App() {
                 </form>
               )}
 
-              {scheduleSubTab === 'meio_de_semana' && (
+              {subAbaEscalasEfetiva === 'meio_de_semana' && (
                 <div className="space-y-4">
                   {switchingWeek ? (
                     <div className="py-16 flex justify-center items-center">
@@ -3477,7 +3730,20 @@ export default function App() {
                       <div className="space-y-2.5 text-sm">
                         <div>
                           <span className="text-xs text-[#A5B8A3] block">Presidente</span>
-                          <strong className="text-white font-bold text-base">
+                          {podeVerHistoricoPartes ? (
+                            <button
+                              type="button"
+                              onClick={() => abrirHistoricoDaPessoa(semanaSelecionada.chairman)}
+                              className="hidden md:inline-block text-white hover:text-[#C89B3C] font-bold text-base text-left cursor-pointer"
+                            >
+                              {semanaSelecionada.chairman}
+                            </button>
+                          ) : null}
+                          <strong
+                            className={`${
+                              podeVerHistoricoPartes ? 'md:hidden' : ''
+                            } text-white font-bold text-base`}
+                          >
                             {semanaSelecionada.chairman}
                           </strong>
                         </div>
@@ -3486,7 +3752,20 @@ export default function App() {
                         )}
                         <div>
                           <span className="text-xs text-[#A5B8A3] block">Oração inicial</span>
-                          <strong className="text-white font-bold text-base">
+                          {podeVerHistoricoPartes ? (
+                            <button
+                              type="button"
+                              onClick={() => abrirHistoricoDaPessoa(semanaSelecionada.openingPrayer)}
+                              className="hidden md:inline-block text-white hover:text-[#C89B3C] font-bold text-base text-left cursor-pointer"
+                            >
+                              {semanaSelecionada.openingPrayer}
+                            </button>
+                          ) : null}
+                          <strong
+                            className={`${
+                              podeVerHistoricoPartes ? 'md:hidden' : ''
+                            } text-white font-bold text-base`}
+                          >
                             {semanaSelecionada.openingPrayer}
                           </strong>
                         </div>
@@ -3503,10 +3782,44 @@ export default function App() {
                               <p className="text-xs text-[#A5B8A3]">{item.description}</p>
                             )}
                             {item.assignee && (
-                              <p className="text-base font-extrabold text-white">{item.assignee}</p>
+                              <>
+                                {podeVerHistoricoPartes && (
+                                  <button
+                                    type="button"
+                                    onClick={() => abrirHistoricoDaPessoa(item.assignee)}
+                                    className="hidden md:block text-base font-extrabold text-white hover:text-[#C89B3C] text-left cursor-pointer"
+                                  >
+                                    {item.assignee}
+                                  </button>
+                                )}
+                                <p
+                                  className={`${
+                                    podeVerHistoricoPartes ? 'md:hidden' : ''
+                                  } text-base font-extrabold text-white`}
+                                >
+                                  {item.assignee}
+                                </p>
+                              </>
                             )}
                             {item.assistant && (
-                              <p className="text-sm font-semibold text-[#BDBFBD]">{item.assistant}</p>
+                              <>
+                                {podeVerHistoricoPartes && (
+                                  <button
+                                    type="button"
+                                    onClick={() => abrirHistoricoDaPessoa(item.assistant!)}
+                                    className="hidden md:block text-sm font-semibold text-[#BDBFBD] hover:text-white text-left cursor-pointer"
+                                  >
+                                    {item.assistant}
+                                  </button>
+                                )}
+                                <p
+                                  className={`${
+                                    podeVerHistoricoPartes ? 'md:hidden' : ''
+                                  } text-sm font-semibold text-[#BDBFBD]`}
+                                >
+                                  {item.assistant}
+                                </p>
+                              </>
                             )}
                           </div>
                         ))}
@@ -3522,12 +3835,44 @@ export default function App() {
                               {item.title} {item.description ? item.description : ''}
                             </p>
                             {item.assignee && (
-                              <p className="text-base font-extrabold text-white pt-0.5">
-                                {item.assignee}
-                              </p>
+                              <>
+                                {podeVerHistoricoPartes && (
+                                  <button
+                                    type="button"
+                                    onClick={() => abrirHistoricoDaPessoa(item.assignee)}
+                                    className="hidden md:block text-base font-extrabold text-white hover:text-[#C89B3C] pt-0.5 text-left cursor-pointer"
+                                  >
+                                    {item.assignee}
+                                  </button>
+                                )}
+                                <p
+                                  className={`${
+                                    podeVerHistoricoPartes ? 'md:hidden' : ''
+                                  } text-base font-extrabold text-white pt-0.5`}
+                                >
+                                  {item.assignee}
+                                </p>
+                              </>
                             )}
                             {item.assistant && (
-                              <p className="text-sm text-[#BDBFBD]">{item.assistant}</p>
+                              <>
+                                {podeVerHistoricoPartes && (
+                                  <button
+                                    type="button"
+                                    onClick={() => abrirHistoricoDaPessoa(item.assistant!)}
+                                    className="hidden md:block text-sm text-[#BDBFBD] hover:text-white text-left cursor-pointer"
+                                  >
+                                    {item.assistant}
+                                  </button>
+                                )}
+                                <p
+                                  className={`${
+                                    podeVerHistoricoPartes ? 'md:hidden' : ''
+                                  } text-sm text-[#BDBFBD]`}
+                                >
+                                  {item.assistant}
+                                </p>
+                              </>
                             )}
                           </div>
                         ))}
@@ -3554,10 +3899,44 @@ export default function App() {
                                 <p className="text-sm text-[#BDBFBD]">{item.description}</p>
                               )}
                               {item.assignee && (
-                                <p className="text-base font-extrabold text-white">{item.assignee}</p>
+                                <>
+                                  {podeVerHistoricoPartes && (
+                                    <button
+                                      type="button"
+                                      onClick={() => abrirHistoricoDaPessoa(item.assignee)}
+                                      className="hidden md:block text-base font-extrabold text-white hover:text-[#C89B3C] text-left cursor-pointer"
+                                    >
+                                      {item.assignee}
+                                    </button>
+                                  )}
+                                  <p
+                                    className={`${
+                                      podeVerHistoricoPartes ? 'md:hidden' : ''
+                                    } text-base font-extrabold text-white`}
+                                  >
+                                    {item.assignee}
+                                  </p>
+                                </>
                               )}
                               {item.assistant && (
-                                <p className="text-sm text-[#BDBFBD]">{item.assistant}</p>
+                                <>
+                                  {podeVerHistoricoPartes && (
+                                    <button
+                                      type="button"
+                                      onClick={() => abrirHistoricoDaPessoa(item.assistant!)}
+                                      className="hidden md:block text-sm text-[#BDBFBD] hover:text-white text-left cursor-pointer"
+                                    >
+                                      {item.assistant}
+                                    </button>
+                                  )}
+                                  <p
+                                    className={`${
+                                      podeVerHistoricoPartes ? 'md:hidden' : ''
+                                    } text-sm text-[#BDBFBD]`}
+                                  >
+                                    {item.assistant}
+                                  </p>
+                                </>
                               )}
                             </div>
                           );
@@ -3568,7 +3947,20 @@ export default function App() {
                         <p className="text-sm font-extrabold text-white">{canticoFinalTexto}</p>
                         <div>
                           <span className="text-xs text-[#A5B8A3] block">Oração final</span>
-                          <strong className="text-white font-bold text-base">
+                          {podeVerHistoricoPartes ? (
+                            <button
+                              type="button"
+                              onClick={() => abrirHistoricoDaPessoa(semanaSelecionada.closingPrayer)}
+                              className="hidden md:inline-block text-white hover:text-[#C89B3C] font-bold text-base text-left cursor-pointer"
+                            >
+                              {semanaSelecionada.closingPrayer}
+                            </button>
+                          ) : null}
+                          <strong
+                            className={`${
+                              podeVerHistoricoPartes ? 'md:hidden' : ''
+                            } text-white font-bold text-base`}
+                          >
                             {semanaSelecionada.closingPrayer}
                           </strong>
                         </div>
@@ -3582,7 +3974,7 @@ export default function App() {
                 </div>
               )}
 
-              {scheduleSubTab === 'fim_de_semana' && (
+              {subAbaEscalasEfetiva === 'fim_de_semana' && (
                 <div className="space-y-4">
                   {switchingWeek ? (
                     <div className="py-16 flex justify-center items-center">
@@ -4105,9 +4497,8 @@ export default function App() {
                 </div>
               )}
 
-              {scheduleSubTab === 'servico' && (
+              {subAbaEscalasEfetiva === 'servico' && (
                 <div className="space-y-4">
-                  {/* Sub-abas consolidadas: Serviços e Grupos de Saída de Campo */}
                   <div className={`rounded-2xl p-3.5 border space-y-3 ${cardStyle}`}>
                     <div className="flex items-center justify-between gap-2">
                       <div>
@@ -4287,11 +4678,17 @@ export default function App() {
                               onChange={(e) => setNovoGrupoServicoId(e.target.value)}
                               className="w-full p-2 rounded-lg bg-[#121A13] border border-[#3A523D] text-white"
                             >
-                              {servicosList.map((srv) => (
-                                <option key={srv.id} value={srv.id}>
-                                  Serviço: {srv.nome}
+                              {servicosList.length === 0 ? (
+                                <option value="">
+                                  Serviço: Saída de Campo (será criado automaticamente)
                                 </option>
-                              ))}
+                              ) : (
+                                servicosList.map((srv) => (
+                                  <option key={srv.id} value={srv.id}>
+                                    Serviço: {srv.nome}
+                                  </option>
+                                ))
+                              )}
                             </select>
                             <input
                               type="text"
@@ -4350,7 +4747,6 @@ export default function App() {
                     )}
                   </div>
 
-                  {/* Escala de Limpeza existente na aba Serviço */}
                   <div className="flex justify-between items-center">
                     <h2 className="text-xs uppercase tracking-widest text-[#8FA38B] font-bold">
                       Limpeza da Semana ({cleaningSchedules.length})
@@ -4435,6 +4831,156 @@ export default function App() {
                       </div>
                     </div>
                   ))}
+                </div>
+              )}
+
+              {podeVerHistoricoPartes && subAbaEscalasEfetiva === 'historico' && (
+                <div className="hidden md:block space-y-3.5 text-xs">
+                  <div className={`rounded-2xl p-4 border space-y-3 ${cardStyle}`}>
+                    <div className="flex flex-wrap justify-between items-center gap-3">
+                      <div>
+                        <span className="text-[10px] uppercase tracking-widest text-[#C89B3C] font-extrabold block">
+                          Modo Web • Anciãos e Desenvolvedores • Planilha
+                        </span>
+                        <strong className="text-sm text-white">
+                          Histórico de Partes por Pessoa ({pessoasComHistorico.length})
+                        </strong>
+                      </div>
+
+                      {pessoaAtivaHistorico && (
+                        <div className="flex gap-2 text-[11px] font-bold">
+                          <span className="px-2.5 py-1 rounded-full bg-emerald-950 text-emerald-300 border border-emerald-700">
+                            Publicador:{' '}
+                            {registrosPessoaHistorico.filter((r) => r.roleType === 'Publicador').length}
+                          </span>
+                          <span className="px-2.5 py-1 rounded-full bg-sky-950 text-sky-300 border border-sky-700">
+                            Ajudante:{' '}
+                            {registrosPessoaHistorico.filter((r) => r.roleType === 'Ajudante').length}
+                          </span>
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+                      <div>
+                        <label className="block text-[10px] uppercase text-[#8FA38B] font-bold mb-1">
+                          Buscar Pessoa:
+                        </label>
+                        <input
+                          type="text"
+                          placeholder="Digite o nome..."
+                          value={historySearchTerm}
+                          onChange={(e) => setHistorySearchTerm(e.target.value)}
+                          className="w-full p-2 rounded-lg bg-[#121A13] border border-[#3A523D] text-white"
+                        />
+                      </div>
+
+                      <div>
+                        <label className="block text-[10px] uppercase text-[#8FA38B] font-bold mb-1">
+                          Pessoa Selecionada:
+                        </label>
+                        <select
+                          value={pessoaAtivaHistorico}
+                          onChange={(e) => setSelectedHistoryPerson(e.target.value)}
+                          className="w-full p-2 rounded-lg bg-[#121A13] border border-[#3A523D] text-white font-semibold"
+                        >
+                          {pessoasFiltradasHistorico.map((nome) => (
+                            <option key={nome} value={nome}>
+                              {nome} ({(historicoPorPessoa[nome] || []).length} parte(s))
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    </div>
+                  </div>
+
+                  {pessoaAtivaHistorico && (
+                    <div className={`rounded-2xl border overflow-hidden ${cardStyle}`}>
+                      <div className="px-4 py-2.5 bg-[#121A13]/60 border-b border-[#2F4231] flex justify-between items-center">
+                        <strong className="text-sm text-white">{pessoaAtivaHistorico}</strong>
+                        <span className="text-[11px] text-[#A5B8A3]">
+                          {registrosPessoaHistorico.length} registro(s)
+                        </span>
+                      </div>
+
+                      {registrosPessoaHistorico.length === 0 ? (
+                        <p className="opacity-75 text-center py-6">
+                          Nenhuma parte registrada para esta pessoa.
+                        </p>
+                      ) : (
+                        <div className="overflow-x-auto">
+                          <table className="w-full text-left border-collapse text-xs">
+                            <thead>
+                              <tr className="bg-[#121A13]/80 text-[#A5B8A3] uppercase text-[10px] tracking-wider border-b border-[#2F4231]">
+                                <th className="py-2.5 px-3">Quando</th>
+                                <th className="py-2.5 px-3">Parte</th>
+                                <th className="py-2.5 px-3">Função</th>
+                                <th className="py-2.5 px-3">Com quem fez</th>
+                              </tr>
+                            </thead>
+                            <tbody className="divide-y divide-[#2F4231]/70">
+                              {registrosPessoaHistorico.map((reg, idx) => {
+                                const ehAjudante = reg.roleType === 'Ajudante';
+                                return (
+                                  <tr
+                                    key={`${reg.weekLabel}-${reg.partTitle}-${idx}`}
+                                    className="hover:bg-[#121A13]/40 transition"
+                                  >
+                                    <td className="py-2.5 px-3 align-top whitespace-nowrap">
+                                      <strong className="text-white block">{reg.weekLabel}</strong>
+                                      <span className="text-[11px] text-[#A5B8A3]">
+                                        {reg.meetingDate}
+                                      </span>
+                                    </td>
+
+                                    <td className="py-2.5 px-3 align-top">
+                                      <span className="font-bold text-white block">
+                                        {reg.partTitle}
+                                      </span>
+                                      <span className="text-[10px] text-[#8FA38B]">
+                                        {reg.section}
+                                      </span>
+                                    </td>
+
+                                    <td className="py-2.5 px-3 align-top whitespace-nowrap">
+                                      <span
+                                        className={`inline-block text-[10px] font-bold px-2 py-0.5 rounded-full border ${
+                                          ehAjudante
+                                            ? 'bg-sky-950 text-sky-300 border-sky-700'
+                                            : 'bg-emerald-950 text-emerald-300 border-emerald-700'
+                                        }`}
+                                      >
+                                        {ehAjudante ? 'Ajudante' : 'Publicador'}
+                                      </span>
+                                    </td>
+
+                                    <td className="py-2.5 px-3 align-top">
+                                      {reg.partner ? (
+                                        <div>
+                                          <span className="text-[10px] text-[#8FA38B] block">
+                                            {ehAjudante ? 'Titular' : 'Ajudante'}
+                                          </span>
+                                          <button
+                                            type="button"
+                                            onClick={() => abrirHistoricoDaPessoa(reg.partner!)}
+                                            className="font-bold text-[#C89B3C] hover:underline cursor-pointer text-left"
+                                          >
+                                            {reg.partner}
+                                          </button>
+                                        </div>
+                                      ) : (
+                                        <span className="opacity-60">—</span>
+                                      )}
+                                    </td>
+                                  </tr>
+                                );
+                              })}
+                            </tbody>
+                          </table>
+                        </div>
+                      )}
+                    </div>
+                  )}
                 </div>
               )}
             </div>

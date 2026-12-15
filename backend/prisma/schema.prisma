@@ -8,70 +8,33 @@ datasource db {
 }
 
 model Member {
-  id             String         @id @default(uuid())
-  name           String
-  phone          String
-  pin            String         @default("1234")
-  role           String         @default("PUBLICADOR")
-  monthlyGoal    Int            @default(0)
-  yearlyGoal     Int            @default(0)
-  canUseTimer    Boolean        @default(false)
-  canViewAllHours Boolean       @default(false)
-  canAssignParts Boolean        @default(false)
-  serviceGroup   String         @default("Grupo 1 - Horto")
-  timeLogs       TimeLog[]
-  monthlyReports MonthlyReport[]
-  assignments    Assignment[]
-  fieldNotes     FieldNote[]
-  createdAt      DateTime       @default(now())
-}
-
-model FieldNote {
-  id             String   @id @default(uuid())
-  memberId       String
-  type           String   // "revisita" | "estudante"
-  personName     String
-  place          String
-  topicDiscussed String   @default("")
-  stoppedAt      String   @default("")
-  updatedAt      DateTime @default(now()) @updatedAt
-  member         Member   @relation(fields: [memberId], references: [id], onDelete: Cascade)
-}
-
-model TimeLog {
-  id          String   @id @default(uuid())
-  memberId    String
-  date        String
-  durationSec Int
-  revisitas   Int      @default(0)
-  estudos     Int      @default(0)
-  synced      Boolean  @default(true)
-  member      Member   @relation(fields: [memberId], references: [id], onDelete: Cascade)
-  createdAt   DateTime @default(now())
-}
-
-model MonthlyReport {
-  id          String   @id @default(uuid())
-  memberId    String
-  monthYear   String
-  totalHours  Float    @default(0)
-  revisitas   Int      @default(0)
-  estudos     Int      @default(0)
-  observacoes String?
-  status      String   @default("entregue")
-  member      Member   @relation(fields: [memberId], references: [id], onDelete: Cascade)
-  updatedAt   DateTime @updatedAt
+  id              String          @id @default(uuid())
+  name            String
+  phone           String
+  pin             String          @default("1234")
+  role            String          @default("PUBLICADOR")
+  monthlyGoal     Int             @default(0)
+  serviceGroup    String          @default("Grupo 1 - Horto")
+  createdAt       DateTime        @default(now())
+  canAssignParts  Boolean         @default(false)
+  canUseTimer     Boolean         @default(false)
+  canViewAllHours Boolean         @default(false)
+  yearlyGoal      Int             @default(0)
+  Assignment      Assignment[]
+  FieldNote       FieldNote[]
+  MonthlyReport   MonthlyReport[]
+  TimeLog         TimeLog[]
 }
 
 model Assignment {
-  id       String @id @default(uuid())
+  id       String  @id @default(uuid())
   cargo    String
-  theme    String?
   data     String
   local    String
-  status   String @default("pendente")
+  status   String  @default("pendente")
   memberId String
-  member   Member @relation(fields: [memberId], references: [id], onDelete: Cascade)
+  theme    String?
+  Member   Member  @relation(fields: [memberId], references: [id], onDelete: Cascade)
 }
 
 model MidweekMeeting {
@@ -90,4 +53,80 @@ model CleaningSchedule {
   groupName String
   notes     String?
   createdAt DateTime @default(now())
+}
+
+model FieldNote {
+  id             String   @id @default(uuid())
+  memberId       String
+  type           String
+  personName     String
+  place          String
+  topicDiscussed String   @default("")
+  stoppedAt      String   @default("")
+  updatedAt      DateTime @default(now()) @updatedAt
+  Member         Member   @relation(fields: [memberId], references: [id], onDelete: Cascade)
+}
+
+model MonthlyReport {
+  id          String   @id
+  memberId    String
+  monthYear   String
+  totalHours  Float    @default(0)
+  estudos     Int      @default(0)
+  observacoes String?
+  revisitas   Int      @default(0)
+  status      String   @default("entregue")
+  updatedAt   DateTime
+  Member      Member   @relation(fields: [memberId], references: [id], onDelete: Cascade)
+}
+
+model TimeLog {
+  id          String   @id
+  memberId    String
+  date        String
+  durationSec Int
+  revisitas   Int      @default(0)
+  estudos     Int      @default(0)
+  createdAt   DateTime @default(now())
+  synced      Boolean  @default(true)
+  Member      Member   @relation(fields: [memberId], references: [id], onDelete: Cascade)
+}
+model Servico {
+  id               String            @id @default(uuid())
+  nome             String
+  descricao        String?
+  gruposSaidaCampo GrupoSaidaCampo[]
+  createdAt        DateTime          @default(now())
+  updatedAt        DateTime          @updatedAt
+}
+
+model GrupoSaidaCampo {
+  id        String   @id @default(uuid())
+  nome      String
+  descricao String?
+  servicoId String
+  servico   Servico  @relation(fields: [servicoId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model AssistenciaMensal {
+  id                   String   @id @default(uuid())
+  monthLabel           String   @unique
+  midweekMeetingsCount Int
+  midweekTotal         Int
+  weekendMeetingsCount Int
+  weekendTotal         Int
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
+}
+
+model HistoricoParteManual {
+  id         String   @id @default(uuid())
+  personName String
+  dateStr    String
+  partTitle  String
+  roleType   String
+  partner    String?
+  createdAt  DateTime @default(now())
 }
