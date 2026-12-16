@@ -1,5 +1,5 @@
 /* cspell:disable */
-import { useState, useEffect, useRef, useCallback } from 'react';
+import { useState, useEffect, useRef } from 'react';
 
 export interface AdminMemberProfile {
   id: string;
@@ -483,23 +483,25 @@ export default function AdminPanel({
   const [histFormPartner, setHistFormPartner] = useState<string>('');
   const [savingHistoryRecord, setSavingHistoryRecord] = useState<boolean>(false);
 
-  const carregarHistoricoManual = useCallback(async () => {
-    try {
-      const res = await fetch(`${apiUrl}/parts-history`);
-      if (res.ok) {
+  useEffect(() => {
+    let ativo = true;
+    const buscarHistoricoManual = async () => {
+      try {
+        const res = await fetch(`${apiUrl}/parts-history`);
+        if (!res.ok || !ativo) return;
         const dados: ManualPartHistoryItem[] = await res.json();
-        if (Array.isArray(dados)) {
+        if (Array.isArray(dados) && ativo) {
           setManualHistoryList(dados);
         }
+      } catch {
+        // Offline
       }
-    } catch {
-      // Offline
-    }
+    };
+    void buscarHistoricoManual();
+    return () => {
+      ativo = false;
+    };
   }, [apiUrl]);
-
-  useEffect(() => {
-    void carregarHistoricoManual();
-  }, [carregarHistoricoManual]);
 
   // Fim de semana
   const [weekendSchedules, setWeekendSchedules] = useState<Record<string, WeekendScheduleAdmin>>(
@@ -3950,7 +3952,6 @@ export default function AdminPanel({
           {/* ================= 10. DESIGNAÇÕES: HISTÓRICO DE PARTES POR PESSOA ================= */}
           {section === 'designacoes_historico' && (
             <div className="space-y-4 text-xs">
-              {/* Formulário para registrar parte manual no PostgreSQL */}
               {showAddHistoryForm && (
                 <form
                   onSubmit={salvarNovoRegistroHistoricoNoBanco}
@@ -4038,7 +4039,6 @@ export default function AdminPanel({
                 </form>
               )}
 
-              {/* Barra de seleção de pessoa e filtros */}
               <div className="bg-white border border-[#DEE2E6] rounded-[2px] p-4 space-y-3 print:hidden">
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                   <div>
@@ -4117,7 +4117,6 @@ export default function AdminPanel({
                 )}
               </div>
 
-              {/* Tabela completa do Histórico da Pessoa */}
               <div className="bg-white border border-[#DEE2E6] rounded-[2px] overflow-x-auto">
                 <table className="w-full text-left border-collapse">
                   <thead>
