@@ -1,85 +1,92 @@
-import { Body, Controller, Delete, Get, Param, Patch, Post } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Param, Post, Put } from '@nestjs/common';
 import { AppService } from './app.service';
 
 @Controller()
 export class AppController {
   constructor(private readonly appService: AppService) {}
 
-  @Get('servicos')
-  listarServicos() {
-    return this.appService.listarServicos();
+  @Get('midweek-meetings')
+  async getMidweekMeetings() {
+    return this.appService.getMidweekMeetings();
   }
 
-  @Post('servicos')
-  criarServico(@Body() body: { nome: string; descricao?: string }) {
-    return this.appService.criarServico(body);
-  }
-
-  @Patch('servicos/:id')
-  atualizarServico(
-    @Param('id') id: string,
-    @Body() body: { nome?: string; descricao?: string },
-  ) {
-    return this.appService.atualizarServico(id, body);
-  }
-
-  @Delete('servicos/:id')
-  removerServico(@Param('id') id: string) {
-    return this.appService.removerServico(id);
-  }
-
-  @Post('servicos/grupos-saida-campo')
-  criarGrupoSaidaCampo(
-    @Body() body: { nome: string; descricao?: string; servicoId: string },
-  ) {
-    return this.appService.criarGrupoSaidaCampo(body);
-  }
-
-  @Delete('servicos/grupos-saida-campo/:id')
-  removerGrupoSaidaCampo(@Param('id') id: string) {
-    return this.appService.removerGrupoSaidaCampo(id);
-  }
-
-  @Get('attendance')
-  listarAssistencia() {
-    return this.appService.listarAssistencia();
-  }
-
-  @Post('attendance')
-  salvarAssistencia(
+  @Post('midweek-meetings')
+  async createMidweekMeeting(
     @Body()
     body: {
-      monthLabel: string;
-      midweekMeetingsCount: number;
-      midweekTotal: number;
-      weekendMeetingsCount: number;
-      weekendTotal: number;
+      weekLabel: string;
+      chairman: string;
+      openingPrayer: string;
+      closingPrayer: string;
+      parts?: Array<{
+        section: string;
+        title: string;
+        description?: string;
+        assignee: string;
+        assistant?: string;
+      }>;
     },
   ) {
-    return this.appService.salvarAssistencia(body);
+    return this.appService.createMidweekMeeting(body);
+  }
+
+  @Post('midweek-meetings/import-jw')
+  async importMidweekFromJw(@Body() body: { url?: string }) {
+    return this.appService.importMidweekFromJw(body?.url);
+  }
+
+  @Post('midweek-meetings/reset-clean')
+  async resetAndSeedWeeks() {
+    return this.appService.resetAndSeedWeeks();
+  }
+
+  @Put('midweek-meetings/:id')
+  async updateMidweekMeeting(
+    @Param('id') id: string,
+    @Body()
+    body: {
+      weekLabel: string;
+      chairman: string;
+      openingPrayer: string;
+      closingPrayer: string;
+      parts?: Array<{
+        section: string;
+        title: string;
+        description?: string;
+        assignee: string;
+        assistant?: string;
+      }>;
+    },
+  ) {
+    return this.appService.updateMidweekMeeting(id, body);
+  }
+
+  @Delete('midweek-meetings/:id')
+  async deleteMidweekMeeting(@Param('id') id: string) {
+    return this.appService.deleteMidweekMeeting(id);
   }
 
   @Get('parts-history')
-  listarHistoricoPartes() {
-    return this.appService.listarHistoricoPartes();
+  async getPartsHistory() {
+    return this.appService.getPartsHistory();
   }
 
   @Post('parts-history')
-  criarHistoricoParte(
+  async createPartHistory(
     @Body()
     body: {
       personName: string;
       dateStr: string;
       partTitle: string;
-      roleType: 'Publicador' | 'Ajudante';
+      roleType?: string;
       partner?: string;
     },
   ) {
-    return this.appService.criarHistoricoParte(body);
+    return this.appService.createPartHistory(body);
   }
 
   @Delete('parts-history/:id')
-  removerHistoricoParte(@Param('id') id: string) {
-    return this.appService.removerHistoricoParte(id);
+  async deletePartHistory(@Param('id') id: string) {
+    return this.appService.deletePartHistory(id);
   }
 }

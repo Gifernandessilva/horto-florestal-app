@@ -1,6 +1,7 @@
 /* cspell:disable */
 import { useState, useEffect, useCallback, useRef } from 'react';
 import AdminPanel from './AdminPanel';
+import { type SavedPartTiming } from './MeetingPartTimer';
 import L from 'leaflet';
 
 type Tab = 'inicio' | 'campo' | 'escalas' | 'territorios' | 'relatorios';
@@ -166,6 +167,14 @@ const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:3000';
 const MES_ATUAL = '2026-12';
 const DIAS_MES = 31;
 const CENTRO_HORTO: [number, number] = [-9.9508, -67.8248];
+const TIMINGS_STORAGE_KEY = '@horto:meeting_part_timings';
+
+function formatTimerClock(totalSec: number): string {
+  const hrs = Math.floor(totalSec / 3600);
+  const mins = String(Math.floor((totalSec % 3600) / 60)).padStart(2, '0');
+  const secs = String(totalSec % 60).padStart(2, '0');
+  return hrs > 0 ? `${String(hrs).padStart(2, '0')}:${mins}:${secs}` : `${mins}:${secs}`;
+}
 
 const MEMBRO_FALLBACK_PADRAO: MemberProfile = {
   id: 'local-default-member',
@@ -184,10 +193,114 @@ const MEMBRO_FALLBACK_PADRAO: MemberProfile = {
 };
 
 const SERVICOS_PADRAO: ServicoItem[] = [];
-
 const PROGRAMACAO_FIM_DE_SEMANA_PADRAO: Record<string, WeekendScheduleData> = {};
-
 const HORAS_BASE_POR_DIA: Record<number, number> = {};
+
+const MESES_PT_MAP: Record<string, number> = {
+  jan: 0,
+  janeiro: 0,
+  fev: 1,
+  fevereiro: 1,
+  mar: 2,
+  marco: 2,
+  março: 2,
+  abr: 3,
+  abril: 3,
+  mai: 4,
+  maio: 4,
+  jun: 5,
+  junho: 5,
+  jul: 6,
+  julho: 6,
+  ago: 7,
+  agosto: 7,
+  set: 8,
+  setembro: 8,
+  out: 9,
+  outubro: 9,
+  nov: 10,
+  novembro: 10,
+  dez: 11,
+  dezembro: 11,
+};
+
+function findCurrentWeekIndex(meetings: MidweekMeetingItem[], referenceDate = new Date()): number {
+  if (meetings.length === 0) return 0;
+
+  const todayMs = new Date(
+    referenceDate.getFullYear(),
+    referenceDate.getMonth(),
+    referenceDate.getDate(),
+    12,
+    0,
+    0
+  ).getTime();
+
+  const parseWeekRange = (label: string): { start: number; end: number } | null => {
+    const clean = label
+      .toLowerCase()
+      .replace(/\./g, '')
+      .replace(/[—–]/g, '-');
+
+    const yearMatches = clean.match(/\b(20\d{2})\b/g);
+    const defaultYear = yearMatches ? Number(yearMatches[yearMatches.length - 1]) : referenceDate.getFullYear();
+    const firstYear = yearMatches ? Number(yearMatches[0]) : defaultYear;
+
+    const crossMonth = clean.match(
+      /(\d{1,2})\s+de\s+([a-zç]+)(?:\s+de\s+(20\d{2}))?\s*-\s*(\d{1,2})\s+de\s+([a-zç]+)(?:\s+de\s+(20\d{2}))?/
+    );
+    if (crossMonth) {
+      const d1 = Number(crossMonth[1]);
+      const m1 = MESES_PT_MAP[crossMonth[2]];
+      const y1 = crossMonth[3] ? Number(crossMonth[3]) : firstYear;
+      const d2 = Number(crossMonth[4]);
+      const m2 = MESES_PT_MAP[crossMonth[5]];
+      const y2 = crossMonth[6] ? Number(crossMonth[6]) : defaultYear;
+      if (m1 !== undefined && m2 !== undefined) {
+        return {
+          start: new Date(y1, m1, d1, 0, 0, 0).getTime(),
+          end: new Date(y2, m2, d2, 23, 59, 59).getTime(),
+        };
+      }
+    }
+
+    const sameMonth = clean.match(/(\d{1,2})\s*-\s*(\d{1,2})\s+de\s+([a-zç]+)/);
+    if (sameMonth) {
+      const d1 = Number(sameMonth[1]);
+      const d2 = Number(sameMonth[2]);
+      const m = MESES_PT_MAP[sameMonth[3]];
+      if (m !== undefined) {
+        return {
+          start: new Date(defaultYear, m, d1, 0, 0, 0).getTime(),
+          end: new Date(defaultYear, m, d2, 23, 59, 59).getTime(),
+        };
+      }
+    }
+
+    return null;
+  };
+
+  for (let i = 0; i < meetings.length; i++) {
+    const range = parseWeekRange(meetings[i].weekLabel);
+    if (range && todayMs >= range.start && todayMs <= range.end) {
+      return i;
+    }
+  }
+
+  let bestIdx = 0;
+  let smallestDiff = Number.POSITIVE_INFINITY;
+  for (let i = 0; i < meetings.length; i++) {
+    const range = parseWeekRange(meetings[i].weekLabel);
+    if (range) {
+      const diff = Math.abs(todayMs - range.start);
+      if (diff < smallestDiff) {
+        smallestDiff = diff;
+        bestIdx = i;
+      }
+    }
+  }
+  return bestIdx;
+}
 
 function normalizeWeekKey(label: string): string {
   const nums = label.match(/\d+/g);
@@ -667,8 +780,23 @@ export default function App() {
   const [activeTab, setActiveTab] = useState<Tab>('inicio');
   const [scheduleSubTab, setScheduleSubTab] = useState<ScheduleSubTab>('meio_de_semana');
   const [selectedWeekIndex, setSelectedWeekIndex] = useState<number>(0);
+  const [hasManualWeekOverride, setHasManualWeekOverride] = useState<boolean>(false);
   const [showWeekModal, setShowWeekModal] = useState<boolean>(false);
   const [switchingWeek, setSwitchingWeek] = useState<boolean>(false);
+  const [importingNextWeeks, setImportingNextWeeks] = useState<boolean>(false);
+
+  const [savedPartTimings, setSavedPartTimings] = useState<SavedPartTiming[]>(() => {
+    try {
+      return JSON.parse(localStorage.getItem(TIMINGS_STORAGE_KEY) || '[]');
+    } catch {
+      return [];
+    }
+  });
+  const [activeTimerKey, setActiveTimerKey] = useState<string | null>(null);
+  const [partTimerRunning, setPartTimerRunning] = useState<boolean>(false);
+  const [partTimerSeconds, setPartTimerSeconds] = useState<number>(0);
+
+  const [importingSampleWeek, setImportingSampleWeek] = useState(false);
 
   const [weekendByWeek, setWeekendByWeek] = useState<Record<string, WeekendScheduleData>>(() => {
     try {
@@ -813,6 +941,7 @@ export default function App() {
 
   const [isRunning, setIsRunning] = useState(false);
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
+  const elapsedSecondsRef = useRef(0);
   const [revisitas, setRevisitas] = useState(0);
   const [estudos, setEstudos] = useState(0);
 
@@ -827,6 +956,18 @@ export default function App() {
   useEffect(() => {
     membersRef.current = members;
   }, [members]);
+
+  useEffect(() => {
+    elapsedSecondsRef.current = elapsedSeconds;
+  }, [elapsedSeconds]);
+
+  useEffect(() => {
+    if (!partTimerRunning || !activeTimerKey) return;
+    const interval = setInterval(() => {
+      setPartTimerSeconds((prev) => prev + 1);
+    }, 1000);
+    return () => clearInterval(interval);
+  }, [partTimerRunning, activeTimerKey]);
 
   const centralizarMapaNoHorto = () => {
     setFocoMapa([...CENTRO_HORTO]);
@@ -1291,8 +1432,13 @@ export default function App() {
         }
 
         if (resMidweek && resMidweek.ok) {
-          const dadosMidweek = await resMidweek.json();
-          if (Array.isArray(dadosMidweek)) setMidweekMeetings(dadosMidweek);
+          const dadosMidweek: MidweekMeetingItem[] = await resMidweek.json();
+          if (Array.isArray(dadosMidweek)) {
+            setMidweekMeetings(dadosMidweek);
+            setSelectedWeekIndex((prev) =>
+              hasManualWeekOverride ? prev : findCurrentWeekIndex(dadosMidweek)
+            );
+          }
         }
 
         if (resCleaning && resCleaning.ok) {
@@ -1346,7 +1492,7 @@ export default function App() {
         setLoadingDb(false);
       }
     },
-    [aplicarUtilizador]
+    [aplicarUtilizador, hasManualWeekOverride]
   );
 
   useEffect(() => {
@@ -1355,6 +1501,16 @@ export default function App() {
     }, 0);
     return () => clearTimeout(timer);
   }, [carregarDadosDoBanco]);
+
+  useEffect(() => {
+    const interval = setInterval(() => {
+      if (!hasManualWeekOverride && midweekMeetings.length > 0) {
+        const autoIdx = findCurrentWeekIndex(midweekMeetings);
+        setSelectedWeekIndex((prev) => (prev === autoIdx ? prev : autoIdx));
+      }
+    }, 60_000);
+    return () => clearInterval(interval);
+  }, [hasManualWeekOverride, midweekMeetings]);
 
   useEffect(() => {
     const handleOnline = () => {
@@ -1369,6 +1525,408 @@ export default function App() {
       window.removeEventListener('offline', handleOffline);
     };
   }, [carregarDadosDoBanco, manualLogout]);
+
+  const toggleInlineTimer = (key: string) => {
+    if (activeTimerKey === key) {
+      setPartTimerRunning((prev) => !prev);
+    } else {
+      setActiveTimerKey(key);
+      setPartTimerSeconds(0);
+      setPartTimerRunning(true);
+    }
+  };
+
+  const apagarTempoSalvoDaParte = (timingId: string) => {
+    setSavedPartTimings((prev) => {
+      const atualizada = prev.filter((t) => t.id !== timingId);
+      localStorage.setItem(TIMINGS_STORAGE_KEY, JSON.stringify(atualizada));
+      return atualizada;
+    });
+  };
+
+  const editarPessoaDaReuniao = async (
+    meeting: MidweekMeetingItem,
+    campo: 'chairman' | 'openingPrayer' | 'closingPrayer' | 'part',
+    partSection?: string,
+    partTitle?: string,
+    valorAtual = ''
+  ) => {
+    const novoNome = window.prompt(
+      `Editar nome designado (${partTitle || campo}):`,
+      valorAtual
+    );
+    if (novoNome === null) return;
+    const limpo = novoNome.trim();
+
+    const partesAtuais = parseParts(meeting.partsJson);
+    const body: {
+      weekLabel: string;
+      chairman: string;
+      openingPrayer: string;
+      closingPrayer: string;
+      parts: MidweekPart[];
+    } = {
+      weekLabel: meeting.weekLabel,
+      chairman: meeting.chairman,
+      openingPrayer: meeting.openingPrayer,
+      closingPrayer: meeting.closingPrayer,
+      parts: partesAtuais,
+    };
+
+    if (campo === 'chairman') body.chairman = limpo;
+    else if (campo === 'openingPrayer') body.openingPrayer = limpo;
+    else if (campo === 'closingPrayer') body.closingPrayer = limpo;
+    else {
+      body.parts = partesAtuais.map((p) =>
+        p.section === partSection && p.title === partTitle
+          ? { ...p, assignee: limpo }
+          : p
+      );
+    }
+
+    try {
+      const res = await fetch(`${API_URL}/midweek-meetings/${meeting.id}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+      if (res.ok) {
+        await carregarDadosDoBanco(true);
+      }
+    } catch {
+      alert('Erro ao atualizar o nome no PostgreSQL.');
+    }
+  };
+
+  const saveInlineTimer = async (
+    meetingType: 'Meio de Semana' | 'Fim de Semana',
+    partTitle: string,
+    assignee: string,
+    descriptionOrMinutes?: string | number
+  ) => {
+    const secondsToSave = partTimerSeconds;
+    if (secondsToSave <= 0) {
+      alert('Inicie o cronômetro antes de salvar.');
+      return;
+    }
+
+    setPartTimerRunning(false);
+
+    let targetMinutes = 10;
+    if (typeof descriptionOrMinutes === 'number') {
+      targetMinutes = descriptionOrMinutes;
+    } else if (descriptionOrMinutes) {
+      const m = descriptionOrMinutes.match(/(\d+)\s*min/i);
+      if (m) targetMinutes = Number(m[1]);
+    }
+
+    const weekLabelAtual = semanaSelecionada?.weekLabel || chaveSemanaAtual;
+    const nowStr = new Date().toLocaleDateString('pt-BR', {
+      day: '2-digit',
+      month: '2-digit',
+      year: 'numeric',
+    });
+
+    const newRecord: SavedPartTiming = {
+      id: crypto.randomUUID(),
+      meetingType,
+      weekLabel: weekLabelAtual,
+      partTitle: partTitle.trim(),
+      assignee: (assignee || '').trim() || 'Sem nome',
+      targetMinutes,
+      elapsedSeconds: secondsToSave,
+      savedAt: nowStr,
+    };
+
+    // 1) Salva no localStorage e exibe o selo ✓ MM:SS imediatamente
+    setSavedPartTimings((prev) => {
+      const filtrada = prev.filter(
+        (t) =>
+          !(
+            t.meetingType === meetingType &&
+            t.weekLabel === weekLabelAtual &&
+            t.partTitle.trim().toLowerCase() === partTitle.trim().toLowerCase()
+          )
+      );
+      const updated = [newRecord, ...filtrada];
+      localStorage.setItem(TIMINGS_STORAGE_KEY, JSON.stringify(updated));
+      return updated;
+    });
+
+    setPartTimerSeconds(0);
+    setActiveTimerKey(null);
+
+    // 2) Salva no PostgreSQL e atualiza a aba Histórico imediatamente
+    try {
+      const res = await fetch(`${API_URL}/parts-history`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          personName: newRecord.assignee,
+          dateStr: `${nowStr} (${weekLabelAtual})`,
+          partTitle: `${newRecord.partTitle} • Tempo: ${formatTimerClock(secondsToSave)}`,
+          roleType: 'Publicador',
+        }),
+      });
+
+      if (res.ok) {
+        const criado: ManualPartHistoryRecord = await res.json();
+        setManualPartsHistory((prev) => [criado, ...prev]);
+      }
+    } catch {
+      // Se estiver offline ou rota indisponível, continua salvo no selo via localStorage
+    }
+  };
+
+  const renderSavedBadge = (
+    meetingType: 'Meio de Semana' | 'Fim de Semana',
+    partTitle: string
+  ) => {
+    const tempoSalvo = getSavedTimingForPart(meetingType, partTitle);
+    if (!tempoSalvo) return null;
+    return (
+      <div className="flex items-center gap-1 shrink-0">
+        <span
+          className={`text-[10px] font-mono font-bold px-2 py-0.5 rounded-full border ${
+            tempoSalvo.elapsedSeconds > tempoSalvo.targetMinutes * 60
+              ? 'bg-red-950/90 text-red-300 border-red-700'
+              : 'bg-emerald-950/90 text-emerald-300 border-emerald-700'
+          }`}
+        >
+          ✓ {formatTimerClock(tempoSalvo.elapsedSeconds)}
+        </span>
+        {podeEnviarDesignacoes && (
+          <button
+            type="button"
+            onClick={() => apagarTempoSalvoDaParte(tempoSalvo.id)}
+            className="px-1.5 py-0.5 rounded-lg bg-red-950/90 hover:bg-red-900 text-red-200 border border-red-800/70 text-[10px] font-bold cursor-pointer"
+            title="Apagar tempo salvo"
+          >
+            🗑️
+          </button>
+        )}
+      </div>
+    );
+  };
+
+  const renderInlineTimerControls = (
+    meetingType: 'Meio de Semana' | 'Fim de Semana',
+    timerKey: string,
+    partTitle: string,
+    assignee: string,
+    descriptionOrMinutes?: string | number
+  ) => {
+    if (!podeEnviarDesignacoes) return null;
+    const isThisActive = activeTimerKey === timerKey;
+    return (
+      <div className="flex items-center gap-1 shrink-0">
+        {isThisActive && (
+          <span className="text-[11px] font-mono font-extrabold text-[#C89B3C] px-1">
+            {formatTimerClock(partTimerSeconds)}
+          </span>
+        )}
+        <button
+          type="button"
+          onClick={() => toggleInlineTimer(timerKey)}
+          className={`px-2 py-0.5 rounded-lg border text-[10px] font-bold cursor-pointer ${
+            isThisActive && partTimerRunning
+              ? 'bg-amber-600 text-white border-amber-400'
+              : 'bg-[#1A261C] hover:bg-[#253526] text-[#C89B3C] border-[#2F4231]'
+          }`}
+          title={isThisActive && partTimerRunning ? 'Pausar' : 'Iniciar cronômetro'}
+        >
+          {isThisActive && partTimerRunning ? '⏸' : '▶ ⏱️'}
+        </button>
+        {isThisActive && partTimerSeconds > 0 && (
+          <>
+            <button
+              type="button"
+              onClick={() =>
+                void saveInlineTimer(
+                  meetingType,
+                  partTitle,
+                  assignee,
+                  descriptionOrMinutes
+                )
+              }
+              className="px-2 py-0.5 rounded-lg bg-[#C89B3C] hover:bg-[#d8ab4c] text-[#121A13] text-[10px] font-bold cursor-pointer"
+              title="Salvar tempo"
+            >
+              ⏹ Salvar
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setPartTimerRunning(false);
+                setPartTimerSeconds(0);
+                setActiveTimerKey(null);
+              }}
+              className="px-1.5 py-0.5 rounded-lg bg-red-950/90 hover:bg-red-900 text-red-200 border border-red-800/70 text-[10px] font-bold cursor-pointer"
+              title="Zerar cronômetro"
+            >
+              🗑️
+            </button>
+          </>
+        )}
+      </div>
+    );
+  };
+
+  const importarSemanaAtualEzequiel = async () => {
+    setImportingSampleWeek(true);
+    try {
+      const parts: MidweekPart[] = [
+        {
+          section: 'Cabecalho',
+          title: 'quarta-feira, 16 de dezembro de 2026 • EZEQUIEL 5-6',
+          description: 'Cântico 49: Como alegrar a Jeová',
+          assignee: 'Cântico 133: Quero ser um jovem leal',
+        },
+        {
+          section: 'TESOUROS DA PALAVRA DE DEUS',
+          title: '1. Pessoas que adoram ídolos deixam Jeová muito triste',
+          description: '(10 min)',
+          assignee: '',
+        },
+        {
+          section: 'TESOUROS DA PALAVRA DE DEUS',
+          title: '2. Joias espirituais',
+          description: '(10 min)',
+          assignee: '',
+        },
+        {
+          section: 'TESOUROS DA PALAVRA DE DEUS',
+          title: '3. Leitura da Bíblia',
+          description: '(4 min) Eze. 6:1-10 (th lição 5)',
+          assignee: '',
+        },
+        {
+          section: 'FAÇA SEU MELHOR NO MINISTÉRIO',
+          title: '4. Iniciando conversas',
+          description:
+            '(3 min) TESTEMUNHO PÚBLICO. A pessoa quer discutir com você. (lmd lição 4 ponto 5)',
+          assignee: '',
+          assistant: '',
+        },
+        {
+          section: 'FAÇA SEU MELHOR NO MINISTÉRIO',
+          title: '5. Cultivando o interesse',
+          description:
+            '(4 min) DE CASA EM CASA. Ofereça uma revista que fale sobre o assunto que vocês conversaram da última vez. (lmd lição 9 ponto 4)',
+          assignee: '',
+          assistant: '',
+        },
+        {
+          section: 'FAÇA SEU MELHOR NO MINISTÉRIO',
+          title: '6. O que você diria?',
+          description:
+            '(5 min) Consideração. DE CASA EM CASA. Faça um resumo da lmd lição 1 ponto 4b. Mostre a imagem. Depois, pergunte',
+          assignee: '',
+        },
+        {
+          section: 'NOSSA VIDA CRISTÃ',
+          title: 'Cântico 153: Jeová, me dá coragem',
+          assignee: '',
+        },
+        {
+          section: 'NOSSA VIDA CRISTÃ',
+          title: '7. Por que não participamos de cerimônias nacionalistas?',
+          description: '(15 min) Consideração.',
+          assignee: '',
+        },
+        {
+          section: 'NOSSA VIDA CRISTÃ',
+          title: '8. Estudo bíblico de congregação',
+          description: '(30 min) wcg cap. 21',
+          assignee: '',
+          assistant: '',
+        },
+        {
+          section: 'ÁUDIO/VÍDEO & INDICADORES',
+          title: 'Áudio',
+          description: 'Áudio e Vídeo',
+          assignee: '',
+        },
+        {
+          section: 'ÁUDIO/VÍDEO & INDICADORES',
+          title: 'Microfone Volante',
+          description: 'Palco e Microfone',
+          assignee: '',
+        },
+        {
+          section: 'ÁUDIO/VÍDEO & INDICADORES',
+          title: 'Microfone Volante',
+          description: 'Microfone',
+          assignee: '',
+        },
+        {
+          section: 'ÁUDIO/VÍDEO & INDICADORES',
+          title: 'Indicador',
+          description: 'Interno',
+          assignee: '',
+        },
+        {
+          section: 'ÁUDIO/VÍDEO & INDICADORES',
+          title: 'Indicador',
+          description: 'Externo',
+          assignee: '',
+        },
+      ];
+
+      const res = await fetch(`${API_URL}/midweek-meetings`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          weekLabel: '14–20 de dez. de 2026',
+          chairman: '',
+          openingPrayer: '',
+          closingPrayer: '',
+          parts,
+          actorId: currentUser?.id,
+        }),
+      });
+
+      if (res.ok) {
+        setHasManualWeekOverride(false);
+        await carregarDadosDoBanco(true);
+      }
+    } catch {
+      alert('Erro ao importar semana no PostgreSQL.');
+    } finally {
+      setImportingSampleWeek(false);
+    }
+  };
+
+  // Novo: puxa as próximas semanas direto do JW pelo backend
+  const importarProximasSemanasJw = async () => {
+    setImportingNextWeeks(true);
+    const urls = [
+      'https://wol.jw.org/pt/wol/meetings/r5/lp-t/2026/52',
+      'https://wol.jw.org/pt/wol/meetings/r5/lp-t/2027/1',
+      'https://wol.jw.org/pt/wol/meetings/r5/lp-t/2027/2',
+    ];
+    let importadas = 0;
+    try {
+      for (const url of urls) {
+        const res = await fetch(`${API_URL}/midweek-meetings/import-jw`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ url }),
+        });
+        if (res.ok) importadas += 1;
+      }
+      await carregarDadosDoBanco(true);
+      alert(
+        importadas > 0
+          ? `✅ ${importadas} semana(s) seguinte(s) importada(s) do JW!`
+          : 'Não foi possível importar as próximas semanas.'
+      );
+    } catch {
+      alert('Erro ao importar próximas semanas do JW.');
+    } finally {
+      setImportingNextWeeks(false);
+    }
+  };
 
   const podeVerTerritorios = canAccessTerritories(currentUser);
   const abaEfetiva: Tab =
@@ -1790,29 +2348,40 @@ export default function App() {
     });
   };
 
+  // Otimizado: não recria o setInterval nem grava no localStorage a cada segundo
   useEffect(() => {
     if (!currentUser || !podeAtivarCronometro) return;
     const storageKey = `@horto:timer_${currentUser.id}`;
-    let interval: ReturnType<typeof setInterval>;
 
-    if (isRunning) {
-      const startTimestamp = Math.floor(Date.now() / 1000) - elapsedSeconds;
+    if (!isRunning) {
       localStorage.setItem(
         storageKey,
-        JSON.stringify({ running: true, startTimestamp, accumulated: elapsedSeconds })
+        JSON.stringify({
+          running: false,
+          startTimestamp: null,
+          accumulated: elapsedSecondsRef.current,
+        })
       );
-      interval = setInterval(() => {
-        const now = Math.floor(Date.now() / 1000);
-        setElapsedSeconds(now - startTimestamp);
-      }, 1000);
-    } else {
-      localStorage.setItem(
-        storageKey,
-        JSON.stringify({ running: false, startTimestamp: null, accumulated: elapsedSeconds })
-      );
+      return;
     }
+
+    const startTimestamp = Math.floor(Date.now() / 1000) - elapsedSecondsRef.current;
+    localStorage.setItem(
+      storageKey,
+      JSON.stringify({
+        running: true,
+        startTimestamp,
+        accumulated: elapsedSecondsRef.current,
+      })
+    );
+
+    const interval = setInterval(() => {
+      const now = Math.floor(Date.now() / 1000);
+      setElapsedSeconds(now - startTimestamp);
+    }, 1000);
+
     return () => clearInterval(interval);
-  }, [isRunning, elapsedSeconds, currentUser, podeAtivarCronometro]);
+  }, [isRunning, currentUser, podeAtivarCronometro]);
 
   const formatTime = (totalSeconds: number) => {
     const hrs = String(Math.floor(totalSeconds / 3600)).padStart(2, '0');
@@ -2252,7 +2821,7 @@ export default function App() {
         return;
       }
     } catch {
-      // Fallback local caso rota /members não exista
+      // Fallback local
     }
 
     const criadoLocal: MemberProfile = {
@@ -2502,7 +3071,13 @@ export default function App() {
     (c) => c.groupName.trim().toLowerCase() === currentUser.serviceGroup.trim().toLowerCase()
   );
 
-  const listaSemanasDisponiveis = [...midweekMeetings];
+  // Deduplica semanas com o mesmo weekLabel no modal
+  const listaSemanasDisponiveis = midweekMeetings.filter(
+    (m, idx, arr) =>
+      arr.findIndex(
+        (x) => x.weekLabel.trim().toLowerCase() === m.weekLabel.trim().toLowerCase()
+      ) === idx
+  );
 
   const historicoPorPessoa = (() => {
     const base = buildPeoplePartsHistory(listaSemanasDisponiveis);
@@ -2539,14 +3114,19 @@ export default function App() {
     ? historicoPorPessoa[pessoaAtivaHistorico] || []
     : [];
 
+  const autoWeekIdx = findCurrentWeekIndex(listaSemanasDisponiveis);
   const indiceSeguro =
-    selectedWeekIndex < listaSemanasDisponiveis.length ? selectedWeekIndex : 0;
+    selectedWeekIndex < listaSemanasDisponiveis.length ? selectedWeekIndex : autoWeekIdx;
   const semanaSelecionada = listaSemanasDisponiveis[indiceSeguro] || null;
+  const isSemanaAtualVigente = indiceSeguro === autoWeekIdx;
   const partesSemana = semanaSelecionada ? parseParts(semanaSelecionada.partsJson) : [];
   const parteCabecalho = partesSemana.find((p) => p.section === 'Cabecalho');
   const partesTesouros = partesSemana.filter((p) => p.section === 'TESOUROS DA PALAVRA DE DEUS');
   const partesMinisterio = partesSemana.filter((p) => p.section === 'FAÇA SEU MELHOR NO MINISTÉRIO');
   const partesVidaCrista = partesSemana.filter((p) => p.section === 'NOSSA VIDA CRISTÃ');
+  const partesAudioIndicadores = partesSemana.filter(
+    (p) => p.section === 'ÁUDIO/VÍDEO & INDICADORES'
+  );
 
   const chaveSemanaAtual = semanaSelecionada
     ? normalizeWeekKey(semanaSelecionada.weekLabel)
@@ -2585,6 +3165,19 @@ export default function App() {
     };
   })();
 
+  const getSavedTimingForPart = (
+    meetingType: 'Meio de Semana' | 'Fim de Semana',
+    partTitle: string
+  ): SavedPartTiming | undefined => {
+    const wk = semanaSelecionada?.weekLabel || chaveSemanaAtual;
+    return savedPartTimings.find(
+      (t) =>
+        t.meetingType === meetingType &&
+        t.weekLabel === wk &&
+        t.partTitle.trim().toLowerCase() === partTitle.trim().toLowerCase()
+    );
+  };
+
   const salvarFimDeSemanaLocal = (atualizada: WeekendScheduleData) => {
     setWeekendByWeek((prev) => {
       const proximo = { ...prev, [chaveSemanaAtual]: { ...atualizada, weekKey: chaveSemanaAtual } };
@@ -2600,7 +3193,11 @@ export default function App() {
     setShowNewMidweekForm(false);
     setShowWeekendEditor(false);
     setEditingMidweekId(null);
+    setActiveTimerKey(null);
+    setPartTimerRunning(false);
+    setPartTimerSeconds(0);
     setSwitchingWeek(true);
+    setHasManualWeekOverride(idx !== autoWeekIdx);
     setSelectedWeekIndex(idx);
     setTimeout(() => {
       setSwitchingWeek(false);
@@ -2683,7 +3280,9 @@ export default function App() {
             <div className="space-y-3.5">
               <div className="flex items-center justify-between py-2 px-1">
                 <div>
-                  <span className="text-xs text-[#A5B8A3] block">Programação</span>
+                  <span className="text-xs text-[#A5B8A3] block">
+                    Programação {isSemanaAtualVigente && semanaSelecionada ? '• Semana Atual' : ''}
+                  </span>
                   <strong className="text-lg font-extrabold text-white">
                     {semanaSelecionada ? semanaSelecionada.weekLabel : 'Nenhuma semana cadastrada'}
                   </strong>
@@ -3263,16 +3862,38 @@ export default function App() {
                   ‹
                 </button>
 
-                <button
-                  type="button"
-                  onClick={() => listaSemanasDisponiveis.length > 0 && setShowWeekModal(!showWeekModal)}
-                  className="bg-transparent hover:bg-[#1E261F] text-white text-sm font-extrabold px-3 py-1.5 rounded-xl flex items-center gap-1.5 cursor-pointer"
-                >
-                  <span>{semanaSelecionada ? semanaSelecionada.weekLabel : 'Sem semanas cadastradas'}</span>
-                  {listaSemanasDisponiveis.length > 0 && (
-                    <span className="text-xs text-[#A5B8A3]">⌄</span>
+                <div className="flex flex-col items-center">
+                  <button
+                    type="button"
+                    onClick={() => listaSemanasDisponiveis.length > 0 && setShowWeekModal(!showWeekModal)}
+                    className="bg-transparent hover:bg-[#1E261F] text-white text-sm font-extrabold px-3 py-1 rounded-xl flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <span>
+                      {semanaSelecionada ? semanaSelecionada.weekLabel : 'Sem semanas cadastradas'}
+                    </span>
+                    {listaSemanasDisponiveis.length > 0 && (
+                      <span className="text-xs text-[#A5B8A3]">⌄</span>
+                    )}
+                  </button>
+                  {semanaSelecionada && (
+                    <span className="text-[10px] text-[#8FA38B]">
+                      {isSemanaAtualVigente ? (
+                        '● Semana atual (automática)'
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setHasManualWeekOverride(false);
+                            setSelectedWeekIndex(autoWeekIdx);
+                          }}
+                          className="text-[#C89B3C] underline cursor-pointer"
+                        >
+                          Voltar para semana atual
+                        </button>
+                      )}
+                    </span>
                   )}
-                </button>
+                </div>
 
                 {podeEnviarDesignacoes ? (
                   subAbaEscalasEfetiva === 'fim_de_semana' ? (
@@ -3322,6 +3943,7 @@ export default function App() {
                   >
                     {listaSemanasDisponiveis.map((m, idx) => {
                       const isSelected = idx === indiceSeguro;
+                      const isAuto = idx === autoWeekIdx;
                       const linhas = formatWeekTwoLines(m.weekLabel);
                       return (
                         <button
@@ -3340,10 +3962,28 @@ export default function App() {
                           <div className="leading-snug text-[15px]">
                             <span className="block">{linhas.top}</span>
                             {linhas.bottom && <span className="block">{linhas.bottom}</span>}
+                            {isAuto && (
+                              <span className="text-[10px] text-[#C89B3C] font-bold uppercase block">
+                                Semana Atual
+                              </span>
+                            )}
                           </div>
                         </button>
                       );
                     })}
+
+                    {podeEnviarDesignacoes && (
+                      <button
+                        type="button"
+                        disabled={importingNextWeeks}
+                        onClick={() => void importarProximasSemanasJw()}
+                        className="w-full mt-2 py-2.5 px-3 rounded-2xl bg-[#466044] hover:bg-[#537150] disabled:opacity-50 text-white text-xs font-bold cursor-pointer"
+                      >
+                        {importingNextWeeks
+                          ? '⏳ Importando do JW...'
+                          : '+ Puxar Próximas Semanas (JW)'}
+                      </button>
+                    )}
                   </div>
                 </div>
               )}
@@ -3434,7 +4074,7 @@ export default function App() {
                       <label className="block mb-1 opacity-80">Leitura Bíblica:</label>
                       <input
                         type="text"
-                        placeholder="Ex: EZEQUIEL 3-5"
+                        placeholder="Ex: EZEQUIEL 5-6"
                         value={mwBibleReading}
                         onChange={(e) => setMwBibleReading(e.target.value)}
                         className="w-full p-2 rounded-lg bg-[#121A13] border border-[#3A523D] text-white"
@@ -3444,7 +4084,7 @@ export default function App() {
                       <label className="block mb-1 opacity-80">Cântico Inicial:</label>
                       <input
                         type="text"
-                        placeholder="Ex: Cântico 10"
+                        placeholder="Ex: Cântico 49"
                         value={mwOpeningSong}
                         onChange={(e) => setMwOpeningSong(e.target.value)}
                         className="w-full p-2 rounded-lg bg-[#121A13] border border-[#3A523D] text-white"
@@ -3508,6 +4148,7 @@ export default function App() {
                     </div>
                   ) : semanaSelecionada ? (
                     <div className="space-y-4">
+                      {/* Cabeçalho limpo no padrão do app */}
                       <div className="flex justify-between items-start gap-2">
                         <div>
                           <h2 className="text-xl font-extrabold text-white leading-snug">
@@ -3516,24 +4157,24 @@ export default function App() {
                               : semanaSelecionada.weekLabel}
                           </h2>
                           {parteCabecalho && parteCabecalho.title.includes(' • ') && (
-                            <p className="text-sm font-extrabold uppercase tracking-wide text-white mt-0.5">
+                            <p className="text-sm font-extrabold uppercase tracking-wide text-[#C89B3C] mt-0.5">
                               {parteCabecalho.title.split(' • ')[1]}
                             </p>
                           )}
                         </div>
                         {podeEnviarDesignacoes && (
-                          <div className="flex items-center gap-1.5 shrink-0">
+                          <div className="flex items-center gap-1.5 shrink-0 flex-wrap justify-end">
                             <button
                               type="button"
                               onClick={() => abrirEdicaoReuniaoMeioSemana(semanaSelecionada)}
-                              className="px-2.5 py-1 rounded bg-[#253526] hover:bg-[#314733] text-white border border-[#4A634C] text-[10px] font-bold cursor-pointer"
+                              className="px-2.5 py-1 rounded-lg bg-[#253526] hover:bg-[#314733] text-white border border-[#4A634C] text-[10px] font-bold cursor-pointer"
                             >
                               ✏️ Editar
                             </button>
                             <button
                               type="button"
                               onClick={() => removerReuniaoMeioSemana(semanaSelecionada.id)}
-                              className="px-2 py-1 rounded bg-red-950/90 hover:bg-red-900 text-red-200 border border-red-800/70 text-[10px] font-bold cursor-pointer"
+                              className="px-2 py-1 rounded-lg bg-red-950/90 hover:bg-red-900 text-red-200 border border-red-800/70 text-[10px] font-bold cursor-pointer"
                             >
                               🗑️
                             </button>
@@ -3541,230 +4182,362 @@ export default function App() {
                         )}
                       </div>
 
-                      <div className="space-y-2.5 text-sm">
-                        <div>
-                          <span className="text-xs text-[#A5B8A3] block">Presidente</span>
-                          {podeVerHistoricoPartes ? (
-                            <button
-                              type="button"
-                              onClick={() => abrirHistoricoDaPessoa(semanaSelecionada.chairman)}
-                              className="text-white hover:text-[#C89B3C] font-bold text-base text-left cursor-pointer"
-                            >
-                              {semanaSelecionada.chairman}
-                            </button>
-                          ) : (
-                            <strong className="text-white font-bold text-base">
-                              {semanaSelecionada.chairman}
-                            </strong>
-                          )}
+                      {/* Presidência / Cântico / Oração Inicial */}
+                      <div className="space-y-2.5 text-sm border-b border-[#2F4231] pb-3.5">
+                        <div className="flex items-center justify-between gap-2">
+                          <div>
+                            <span className="text-[11px] uppercase tracking-wider text-[#8FA38B] block">
+                              Presidente
+                            </span>
+                            <div className="flex items-center gap-1.5">
+                              {semanaSelecionada.chairman ? (
+                                podeVerHistoricoPartes ? (
+                                  <button
+                                    type="button"
+                                    onClick={() => abrirHistoricoDaPessoa(semanaSelecionada.chairman)}
+                                    className="text-white hover:text-[#C89B3C] font-bold text-base text-left cursor-pointer"
+                                  >
+                                    {semanaSelecionada.chairman}
+                                  </button>
+                                ) : (
+                                  <strong className="text-white font-bold text-base">
+                                    {semanaSelecionada.chairman}
+                                  </strong>
+                                )
+                              ) : (
+                                <span className="text-sm italic text-[#8FA38B]">Sem nome</span>
+                              )}
+                              {podeEnviarDesignacoes && (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    void editarPessoaDaReuniao(
+                                      semanaSelecionada,
+                                      'chairman',
+                                      undefined,
+                                      'Presidente',
+                                      semanaSelecionada.chairman
+                                    )
+                                  }
+                                  className="px-1.5 py-0.5 rounded bg-[#1A261C] hover:bg-[#253526] text-[#A5B8A3] border border-[#2F4231] text-[10px] cursor-pointer"
+                                  title="Editar Presidente"
+                                >
+                                  ✏️
+                                </button>
+                              )}
+                            </div>
+                          </div>
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            {renderSavedBadge('Meio de Semana', 'Presidente da Reunião')}
+                            {renderInlineTimerControls(
+                              'Meio de Semana',
+                              'cabecalho::presidente',
+                              'Presidente da Reunião',
+                              semanaSelecionada.chairman,
+                              3
+                            )}
+                          </div>
                         </div>
+
                         {parteCabecalho?.description && (
-                          <p className="text-sm font-bold text-white">{parteCabecalho.description}</p>
+                          <p className="text-sm font-bold text-[#EAECE9]">{parteCabecalho.description}</p>
                         )}
-                        <div>
-                          <span className="text-xs text-[#A5B8A3] block">Oração inicial</span>
-                          {podeVerHistoricoPartes ? (
-                            <button
-                              type="button"
-                              onClick={() => abrirHistoricoDaPessoa(semanaSelecionada.openingPrayer)}
-                              className="text-white hover:text-[#C89B3C] font-bold text-base text-left cursor-pointer"
-                            >
-                              {semanaSelecionada.openingPrayer}
-                            </button>
-                          ) : (
-                            <strong className="text-white font-bold text-base">
-                              {semanaSelecionada.openingPrayer}
-                            </strong>
-                          )}
+
+                        <div className="flex items-center justify-between gap-2">
+                          <div>
+                            <span className="text-[11px] uppercase tracking-wider text-[#8FA38B] block">
+                              Oração inicial
+                            </span>
+                            <div className="flex items-center gap-1.5">
+                              {semanaSelecionada.openingPrayer ? (
+                                podeVerHistoricoPartes ? (
+                                  <button
+                                    type="button"
+                                    onClick={() => abrirHistoricoDaPessoa(semanaSelecionada.openingPrayer)}
+                                    className="text-white hover:text-[#C89B3C] font-bold text-base text-left cursor-pointer"
+                                  >
+                                    {semanaSelecionada.openingPrayer}
+                                  </button>
+                                ) : (
+                                  <strong className="text-white font-bold text-base">
+                                    {semanaSelecionada.openingPrayer}
+                                  </strong>
+                                )
+                              ) : (
+                                <span className="text-sm italic text-[#8FA38B]">Sem nome</span>
+                              )}
+                              {podeEnviarDesignacoes && (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    void editarPessoaDaReuniao(
+                                      semanaSelecionada,
+                                      'openingPrayer',
+                                      undefined,
+                                      'Oração Inicial',
+                                      semanaSelecionada.openingPrayer
+                                    )
+                                  }
+                                  className="px-1.5 py-0.5 rounded bg-[#1A261C] hover:bg-[#253526] text-[#A5B8A3] border border-[#2F4231] text-[10px] cursor-pointer"
+                                  title="Editar Oração Inicial"
+                                >
+                                  ✏️
+                                </button>
+                              )}
+                            </div>
+                          </div>
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            {renderSavedBadge('Meio de Semana', 'Oração Inicial')}
+                            {renderInlineTimerControls(
+                              'Meio de Semana',
+                              'cabecalho::oracao-inicial',
+                              'Oração Inicial',
+                              semanaSelecionada.openingPrayer,
+                              2
+                            )}
+                          </div>
                         </div>
                       </div>
 
-                      {partesTesouros.length > 0 && (
-                        <div className="space-y-3">
-                          <div className="bg-[#387482] text-white font-extrabold text-xs uppercase tracking-wider px-3 py-1.5">
-                            Tesouros da Palavra de Deus
-                          </div>
-                          {partesTesouros.map((item, idx) => (
-                            <div key={`t-${idx}`} className="space-y-0.5">
-                              <p className="text-sm text-[#BDBFBD] leading-snug">{item.title}</p>
-                              {item.description && (
-                                <p className="text-xs text-[#A5B8A3]">{item.description}</p>
-                              )}
-                              {item.assignee && (
-                                <>
-                                  {podeVerHistoricoPartes ? (
-                                    <button
-                                      type="button"
-                                      onClick={() => abrirHistoricoDaPessoa(item.assignee)}
-                                      className="block text-base font-extrabold text-white hover:text-[#C89B3C] text-left cursor-pointer"
-                                    >
-                                      {item.assignee}
-                                    </button>
-                                  ) : (
-                                    <p className="text-base font-extrabold text-white">
-                                      {item.assignee}
-                                    </p>
-                                  )}
-                                </>
-                              )}
-                              {item.assistant && (
-                                <>
-                                  {podeVerHistoricoPartes ? (
-                                    <button
-                                      type="button"
-                                      onClick={() => abrirHistoricoDaPessoa(item.assistant!)}
-                                      className="block text-sm font-semibold text-[#BDBFBD] hover:text-white text-left cursor-pointer"
-                                    >
-                                      {item.assistant}
-                                    </button>
-                                  ) : (
-                                    <p className="text-sm font-semibold text-[#BDBFBD]">
-                                      {item.assistant}
-                                    </p>
-                                  )}
-                                </>
-                              )}
+                      {/* Seções coloridas no padrão contínuo */}
+                      {[
+                        { label: 'Tesouros da Palavra de Deus', bg: '#387482', items: partesTesouros },
+                        { label: 'Faça Seu Melhor no Ministério', bg: '#99732C', items: partesMinisterio },
+                        { label: 'Nossa Vida Cristã', bg: '#8F2D2B', items: partesVidaCrista },
+                      ].map((secao) =>
+                        secao.items.length > 0 ? (
+                          <div key={secao.label} className="space-y-3">
+                            <div
+                              style={{ backgroundColor: secao.bg }}
+                              className="text-white font-extrabold text-xs uppercase tracking-wider px-3 py-1.5 rounded-md"
+                            >
+                              {secao.label}
                             </div>
-                          ))}
-                        </div>
-                      )}
-
-                      {partesMinisterio.length > 0 && (
-                        <div className="space-y-3">
-                          <div className="bg-[#99732C] text-white font-extrabold text-xs uppercase tracking-wider px-3 py-1.5">
-                            Faça Seu Melhor no Ministério
-                          </div>
-                          {partesMinisterio.map((item, idx) => (
-                            <div key={`m-${idx}`} className="space-y-0.5">
-                              <p className="text-sm text-[#BDBFBD] leading-snug">
-                                {item.title} {item.description ? item.description : ''}
-                              </p>
-                              {item.assignee && (
-                                <>
-                                  {podeVerHistoricoPartes ? (
-                                    <button
-                                      type="button"
-                                      onClick={() => abrirHistoricoDaPessoa(item.assignee)}
-                                      className="block text-base font-extrabold text-white hover:text-[#C89B3C] pt-0.5 text-left cursor-pointer"
-                                    >
-                                      {item.assignee}
-                                    </button>
-                                  ) : (
-                                    <p className="text-base font-extrabold text-white pt-0.5">
-                                      {item.assignee}
-                                    </p>
-                                  )}
-                                </>
-                              )}
-                              {item.assistant && (
-                                <>
-                                  {podeVerHistoricoPartes ? (
-                                    <button
-                                      type="button"
-                                      onClick={() => abrirHistoricoDaPessoa(item.assistant!)}
-                                      className="block text-sm text-[#BDBFBD] hover:text-white text-left cursor-pointer"
-                                    >
-                                      {item.assistant}
-                                    </button>
-                                  ) : (
-                                    <p className="text-sm text-[#BDBFBD]">
-                                      {item.assistant}
-                                    </p>
-                                  )}
-                                </>
-                              )}
+                            <div className="space-y-3 px-1">
+                              {secao.items.map((item, idx) => {
+                                const isSongOnly = item.title.toUpperCase().startsWith('CÂNTICO');
+                                const timerKey = `${secao.label}::${item.title}`;
+                                return (
+                                  <div
+                                    key={`${secao.label}-${idx}`}
+                                    className="space-y-0.5 pb-2.5 border-b border-[#2F4231]/60 last:border-0"
+                                  >
+                                    <div className="flex items-start justify-between gap-2">
+                                      <p
+                                        className={
+                                          isSongOnly
+                                            ? 'text-sm font-extrabold text-white leading-snug'
+                                            : 'text-sm text-[#A5B8A3] leading-snug'
+                                        }
+                                      >
+                                        {item.title}{' '}
+                                        {item.description ? (
+                                          <span className="text-[#EAECE9]/80">{item.description}</span>
+                                        ) : (
+                                          ''
+                                        )}
+                                      </p>
+                                      {!isSongOnly && (
+                                        <div className="flex items-center gap-1.5 shrink-0">
+                                          {renderSavedBadge('Meio de Semana', item.title)}
+                                          {renderInlineTimerControls(
+                                            'Meio de Semana',
+                                            timerKey,
+                                            item.title,
+                                            item.assignee,
+                                            item.description || item.title
+                                          )}
+                                        </div>
+                                      )}
+                                    </div>
+                                    {!isSongOnly && (
+                                      <div className="flex items-center gap-1.5">
+                                        {item.assignee ? (
+                                          podeVerHistoricoPartes ? (
+                                            <button
+                                              type="button"
+                                              onClick={() => abrirHistoricoDaPessoa(item.assignee)}
+                                              className="block text-base font-extrabold text-white hover:text-[#C89B3C] text-left cursor-pointer"
+                                            >
+                                              {item.assignee}
+                                            </button>
+                                          ) : (
+                                            <p className="text-base font-extrabold text-white">
+                                              {item.assignee}
+                                            </p>
+                                          )
+                                        ) : (
+                                          <span className="text-sm italic text-[#8FA38B]">Sem nome</span>
+                                        )}
+                                        {podeEnviarDesignacoes && (
+                                          <button
+                                            type="button"
+                                            onClick={() =>
+                                              void editarPessoaDaReuniao(
+                                                semanaSelecionada,
+                                                'part',
+                                                item.section,
+                                                item.title,
+                                                item.assignee
+                                              )
+                                            }
+                                            className="px-1.5 py-0.5 rounded bg-[#1A261C] hover:bg-[#253526] text-[#A5B8A3] border border-[#2F4231] text-[10px] cursor-pointer"
+                                            title="Editar designado"
+                                          >
+                                            ✏️
+                                          </button>
+                                        )}
+                                      </div>
+                                    )}
+                                    {item.assistant && (
+                                      podeVerHistoricoPartes ? (
+                                        <button
+                                          type="button"
+                                          onClick={() => abrirHistoricoDaPessoa(item.assistant!)}
+                                          className="block text-sm font-semibold text-[#8FA38B] hover:text-white text-left cursor-pointer"
+                                        >
+                                          {item.assistant}
+                                        </button>
+                                      ) : (
+                                        <p className="text-sm font-semibold text-[#8FA38B]">
+                                          {item.assistant}
+                                        </p>
+                                      )
+                                    )}
+                                  </div>
+                                );
+                              })}
                             </div>
-                          ))}
-                        </div>
-                      )}
-
-                      {partesVidaCrista.length > 0 && (
-                        <div className="space-y-3">
-                          <div className="bg-[#8F2D2B] text-white font-extrabold text-xs uppercase tracking-wider px-3 py-1.5">
-                            Nossa Vida Cristã
                           </div>
-                          {partesVidaCrista.map((item, idx) => {
-                            const isSongOnly = !item.assignee;
-                            return (
-                              <div key={`v-${idx}`} className="space-y-0.5">
-                                <p
-                                  className={
-                                    isSongOnly
-                                      ? 'text-sm font-extrabold text-white leading-snug'
-                                      : 'text-sm text-[#BDBFBD] leading-snug'
-                                  }
-                                >
-                                  {item.title}
-                                </p>
-                                {item.description && (
-                                  <p className="text-sm text-[#BDBFBD]">{item.description}</p>
-                                )}
-                                {item.assignee && (
-                                  <>
-                                    {podeVerHistoricoPartes ? (
-                                      <button
-                                        type="button"
-                                        onClick={() => abrirHistoricoDaPessoa(item.assignee)}
-                                        className="block text-base font-extrabold text-white hover:text-[#C89B3C] text-left cursor-pointer"
-                                      >
-                                        {item.assignee}
-                                      </button>
-                                    ) : (
-                                      <p className="text-base font-extrabold text-white">
-                                        {item.assignee}
-                                      </p>
-                                    )}
-                                  </>
-                                )}
-                                {item.assistant && (
-                                  <>
-                                    {podeVerHistoricoPartes ? (
-                                      <button
-                                        type="button"
-                                        onClick={() => abrirHistoricoDaPessoa(item.assistant!)}
-                                        className="block text-sm text-[#BDBFBD] hover:text-white text-left cursor-pointer"
-                                      >
-                                        {item.assistant}
-                                      </button>
-                                    ) : (
-                                      <p className="text-sm text-[#BDBFBD]">
-                                        {item.assistant}
-                                      </p>
-                                    )}
-                                  </>
-                                )}
-                              </div>
-                            );
-                          })}
-                        </div>
+                        ) : null
                       )}
 
-                      <div className="space-y-2.5 pt-1 text-sm">
+                      {/* Cântico Final e Oração Final */}
+                      <div className="space-y-2.5 pt-2 border-t border-[#2F4231] text-sm px-1">
                         {canticoFinalTexto && (
                           <p className="text-sm font-extrabold text-white">{canticoFinalTexto}</p>
                         )}
-                        <div>
-                          <span className="text-xs text-[#A5B8A3] block">Oração final</span>
-                          {podeVerHistoricoPartes ? (
-                            <button
-                              type="button"
-                              onClick={() => abrirHistoricoDaPessoa(semanaSelecionada.closingPrayer)}
-                              className="text-white hover:text-[#C89B3C] font-bold text-base text-left cursor-pointer"
-                            >
-                              {semanaSelecionada.closingPrayer}
-                            </button>
-                          ) : (
-                            <strong className="text-white font-bold text-base">
-                              {semanaSelecionada.closingPrayer}
-                            </strong>
-                          )}
+                        <div className="flex items-center justify-between gap-2">
+                          <div>
+                            <span className="text-[11px] uppercase tracking-wider text-[#8FA38B] block">
+                              Oração final
+                            </span>
+                            <div className="flex items-center gap-1.5">
+                              {semanaSelecionada.closingPrayer ? (
+                                podeVerHistoricoPartes ? (
+                                  <button
+                                    type="button"
+                                    onClick={() => abrirHistoricoDaPessoa(semanaSelecionada.closingPrayer)}
+                                    className="text-white hover:text-[#C89B3C] font-bold text-base text-left cursor-pointer"
+                                  >
+                                    {semanaSelecionada.closingPrayer}
+                                  </button>
+                                ) : (
+                                  <strong className="text-white font-bold text-base">
+                                    {semanaSelecionada.closingPrayer}
+                                  </strong>
+                                )
+                              ) : (
+                                <span className="text-sm italic text-[#8FA38B]">Sem nome</span>
+                              )}
+                              {podeEnviarDesignacoes && (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    void editarPessoaDaReuniao(
+                                      semanaSelecionada,
+                                      'closingPrayer',
+                                      undefined,
+                                      'Oração Final',
+                                      semanaSelecionada.closingPrayer
+                                    )
+                                  }
+                                  className="px-1.5 py-0.5 rounded bg-[#1A261C] hover:bg-[#253526] text-[#A5B8A3] border border-[#2F4231] text-[10px] cursor-pointer"
+                                  title="Editar Oração Final"
+                                >
+                                  ✏️
+                                </button>
+                              )}
+                            </div>
+                          </div>
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            {renderSavedBadge('Meio de Semana', 'Oração Final')}
+                            {renderInlineTimerControls(
+                              'Meio de Semana',
+                              'rodape::oracao-final',
+                              'Oração Final',
+                              semanaSelecionada.closingPrayer,
+                              2
+                            )}
+                          </div>
                         </div>
                       </div>
+
+                      {/* Áudio/Vídeo & Indicadores */}
+                      {partesAudioIndicadores.length > 0 && (
+                        <div className="space-y-2.5 pt-2">
+                          <div className="bg-[#3B7A57] text-white font-extrabold text-xs uppercase tracking-wider px-3 py-1.5 rounded-md">
+                            Áudio/Vídeo & Indicadores
+                          </div>
+                          <div className="space-y-2 px-1">
+                            {partesAudioIndicadores.map((item, idx) => (
+                              <div key={`av-${idx}`} className="space-y-0.5">
+                                <span className="text-[11px] text-[#8FA38B] block">{item.title}</span>
+                                <div className="flex items-center gap-1.5">
+                                  <p className="text-base text-white">
+                                    {item.assignee ? (
+                                      <strong className="font-extrabold">{item.assignee}</strong>
+                                    ) : (
+                                      <span className="text-sm italic text-[#8FA38B]">Sem nome</span>
+                                    )}{' '}
+                                    {item.description && (
+                                      <em className="text-sm font-normal text-[#A5B8A3] italic">
+                                        {item.description}
+                                      </em>
+                                    )}
+                                  </p>
+                                  {podeEnviarDesignacoes && (
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        void editarPessoaDaReuniao(
+                                          semanaSelecionada,
+                                          'part',
+                                          item.section,
+                                          item.title,
+                                          item.assignee
+                                        )
+                                      }
+                                      className="px-1.5 py-0.5 rounded bg-[#1A261C] hover:bg-[#253526] text-[#A5B8A3] border border-[#2F4231] text-[10px] cursor-pointer"
+                                      title="Editar designado"
+                                    >
+                                      ✏️
+                                    </button>
+                                  )}
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      )}
                     </div>
                   ) : (
-                    <div className={`rounded-2xl p-4 border text-xs opacity-85 text-center ${cardStyle}`}>
-                      Nenhuma semana do meio de semana cadastrada ainda. Clique em{' '}
-                      <strong>+ Semana</strong> acima para adicionar manualmente.
+                    <div className={`rounded-2xl p-4 border text-xs space-y-3 text-center ${cardStyle}`}>
+                      <p className="opacity-85">
+                        Nenhuma semana do meio de semana cadastrada no PostgreSQL ainda.
+                      </p>
+                      {podeEnviarDesignacoes && (
+                        <button
+                          type="button"
+                          disabled={importingSampleWeek}
+                          onClick={importarSemanaAtualEzequiel}
+                          className="w-full py-2.5 rounded-xl font-bold bg-[#C89B3C] hover:bg-[#d8ab4c] text-[#121A13] cursor-pointer disabled:opacity-50"
+                        >
+                          {importingSampleWeek
+                            ? 'Carregando...'
+                            : '📥 Carregar Semana 14–20 de dez. de 2026 (Ezequiel 5-6)'}
+                        </button>
+                      )}
                     </div>
                   )}
                 </div>
@@ -4102,17 +4875,42 @@ export default function App() {
                         <h2 className="text-xl font-extrabold text-white leading-snug">
                           {dadosFimDeSemana.meetingDate || 'Fim de Semana sem programação'}
                         </h2>
-                        <div>
-                          <span className="text-xs text-[#A5B8A3] block">Presidente</span>
-                          <strong className="text-base font-extrabold text-white">
-                            {dadosFimDeSemana.chairman || '—'}
-                          </strong>
+                        <div className="flex items-center justify-between gap-2">
+                          <div>
+                            <span className="text-xs text-[#A5B8A3] block">Presidente</span>
+                            <strong className="text-base font-extrabold text-white">
+                              {dadosFimDeSemana.chairman || '—'}
+                            </strong>
+                          </div>
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            {renderSavedBadge('Fim de Semana', 'Presidente (Fim de Semana)')}
+                            {renderInlineTimerControls(
+                              'Fim de Semana',
+                              'fds::presidente',
+                              'Presidente (Fim de Semana)',
+                              dadosFimDeSemana.chairman,
+                              3
+                            )}
+                          </div>
                         </div>
                       </div>
 
                       <div className="space-y-1.5">
-                        <div className="bg-[#387482] text-white font-extrabold text-xs uppercase tracking-wider px-3 py-1.5">
-                          Discurso Público
+                        <div className="bg-[#387482] text-white font-extrabold text-xs uppercase tracking-wider px-3 py-1.5 rounded-md flex justify-between items-center gap-2">
+                          <span>Discurso Público</span>
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            {renderSavedBadge(
+                              'Fim de Semana',
+                              dadosFimDeSemana.publicTalkTitle || 'Discurso Público'
+                            )}
+                            {renderInlineTimerControls(
+                              'Fim de Semana',
+                              'fds::discurso-publico',
+                              dadosFimDeSemana.publicTalkTitle || 'Discurso Público',
+                              dadosFimDeSemana.publicTalkSpeaker,
+                              30
+                            )}
+                          </div>
                         </div>
                         <p className="text-base font-extrabold text-white leading-snug pt-0.5">
                           {dadosFimDeSemana.publicTalkTitle || '—'}
@@ -4126,8 +4924,21 @@ export default function App() {
                       </div>
 
                       <div className="space-y-1.5">
-                        <div className="bg-[#2D6A5B] text-white font-extrabold text-xs uppercase tracking-wider px-3 py-1.5">
-                          Estudo de A Sentinela
+                        <div className="bg-[#2D6A5B] text-white font-extrabold text-xs uppercase tracking-wider px-3 py-1.5 rounded-md flex justify-between items-center gap-2">
+                          <span>Estudo de A Sentinela</span>
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            {renderSavedBadge(
+                              'Fim de Semana',
+                              dadosFimDeSemana.watchtowerTitle || 'Estudo de A Sentinela'
+                            )}
+                            {renderInlineTimerControls(
+                              'Fim de Semana',
+                              'fds::sentinela',
+                              dadosFimDeSemana.watchtowerTitle || 'Estudo de A Sentinela',
+                              dadosFimDeSemana.watchtowerReader,
+                              60
+                            )}
+                          </div>
                         </div>
                         {dadosFimDeSemana.watchtowerSongStart && (
                           <p className="text-sm font-extrabold text-white pt-0.5">
@@ -4151,7 +4962,7 @@ export default function App() {
                       </div>
 
                       <div className="space-y-1">
-                        <div className="bg-[#8F2D2B] text-white font-extrabold text-xs uppercase tracking-wider px-3 py-1.5">
+                        <div className="bg-[#8F2D2B] text-white font-extrabold text-xs uppercase tracking-wider px-3 py-1.5 rounded-md">
                           Discursos Fora
                         </div>
                         <p className="text-base font-extrabold text-white pt-0.5">
@@ -4169,7 +4980,7 @@ export default function App() {
                       </div>
 
                       <div className="space-y-2.5 pt-1">
-                        <div className="bg-[#3B7A57] text-white font-extrabold text-xs uppercase tracking-wider px-3 py-1.5">
+                        <div className="bg-[#3B7A57] text-white font-extrabold text-xs uppercase tracking-wider px-3 py-1.5 rounded-md">
                           Áudio/Vídeo & Indicadores
                         </div>
 
@@ -5279,7 +6090,7 @@ export default function App() {
                               body: JSON.stringify({ elderId: novoElderId || null }),
                             });
                           } catch {
-                            // Offline: fica salvo localmente e será enviado junto ao relatório
+                            // Offline: fica salvo localmente
                           }
                         }
                       }}
@@ -5529,7 +6340,7 @@ export default function App() {
                                 {membroPioneiro && (
                                   <>
                                     {' '}
-- Total: <strong>{horasMembro}h</strong>
+                                    - Total: <strong>{horasMembro}h</strong>
                                   </>
                                 )}
                               </span>
