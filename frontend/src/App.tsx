@@ -5,7 +5,7 @@ import { type SavedPartTiming } from './MeetingPartTimer';
 import L from 'leaflet';
 
 type Tab = 'inicio' | 'campo' | 'escalas' | 'territorios' | 'relatorios';
-type ScheduleSubTab = 'meio_de_semana' | 'fim_de_semana' | 'servico' | 'historico';
+type ScheduleSubTab = 'meio_de_semana' | 'fim_de_semana' | 'servico';
 
 interface DrawnArea {
   id: string;
@@ -86,25 +86,6 @@ interface MidweekMeetingItem {
   partsJson: string;
 }
 
-interface PersonPartHistoryItem {
-  id?: string;
-  weekLabel: string;
-  meetingDate: string;
-  section: string;
-  partTitle: string;
-  roleType: 'Publicador' | 'Ajudante';
-  partner?: string;
-}
-
-interface ManualPartHistoryRecord {
-  id: string;
-  personName: string;
-  dateStr: string;
-  partTitle: string;
-  roleType: 'Publicador' | 'Ajudante';
-  partner?: string | null;
-}
-
 interface WeekendScheduleData {
   weekKey: string;
   meetingDate: string;
@@ -168,6 +149,7 @@ const MES_ATUAL = '2026-12';
 const DIAS_MES = 31;
 const CENTRO_HORTO: [number, number] = [-9.9508, -67.8248];
 const TIMINGS_STORAGE_KEY = '@horto:meeting_part_timings';
+const MEMBERS_CACHE_KEY = '@horto:members_cache';
 
 function formatTimerClock(totalSec: number): string {
   const hrs = Math.floor(totalSec / 3600);
@@ -447,79 +429,6 @@ function parseParts(partsJson: string): MidweekPart[] {
   }
 }
 
-function buildPeoplePartsHistory(meetings: MidweekMeetingItem[]): Record<string, PersonPartHistoryItem[]> {
-  const map: Record<string, PersonPartHistoryItem[]> = {};
-
-  const addEntry = (rawName: string | undefined, entry: PersonPartHistoryItem) => {
-    const clean = (rawName || '').trim();
-    if (!clean) return;
-    if (!map[clean]) map[clean] = [];
-    map[clean].push(entry);
-  };
-
-  meetings.forEach((m) => {
-    const partes = parseParts(m.partsJson);
-    const cab = partes.find((p) => p.section === 'Cabecalho');
-    const meetingDate = cab?.title ? cab.title.split(' • ')[0].trim() : m.weekLabel;
-
-    addEntry(m.chairman, {
-      weekLabel: m.weekLabel,
-      meetingDate,
-      section: 'Presidência',
-      partTitle: 'Presidente da Reunião',
-      roleType: 'Publicador',
-    });
-
-    addEntry(m.openingPrayer, {
-      weekLabel: m.weekLabel,
-      meetingDate,
-      section: 'Oração',
-      partTitle: 'Oração Inicial',
-      roleType: 'Publicador',
-    });
-
-    addEntry(m.closingPrayer, {
-      weekLabel: m.weekLabel,
-      meetingDate,
-      section: 'Oração',
-      partTitle: 'Oração Final',
-      roleType: 'Publicador',
-    });
-
-    partes.forEach((p) => {
-      if (p.section === 'Cabecalho') return;
-      if (p.section === 'ÁUDIO/VÍDEO & INDICADORES') return;
-
-      const titular = (p.assignee || '').trim();
-      const ajudante = (p.assistant || '').trim();
-
-      if (titular) {
-        addEntry(titular, {
-          weekLabel: m.weekLabel,
-          meetingDate,
-          section: p.section,
-          partTitle: p.title,
-          roleType: 'Publicador',
-          partner: ajudante || undefined,
-        });
-      }
-
-      if (ajudante) {
-        addEntry(ajudante, {
-          weekLabel: m.weekLabel,
-          meetingDate,
-          section: p.section,
-          partTitle: p.title,
-          roleType: 'Ajudante',
-          partner: titular || undefined,
-        });
-      }
-    });
-  });
-
-  return map;
-}
-
 function lerCronometroDoUtilizador(userId: string) {
   const savedTimer = localStorage.getItem(`@horto:timer_${userId}`);
   if (savedTimer) {
@@ -757,17 +666,6 @@ export default function App() {
   const [novoGrupoDescricao, setNovoGrupoDescricao] = useState('');
   const [novoGrupoServicoId, setNovoGrupoServicoId] = useState<string>('');
 
-  const [selectedHistoryPerson, setSelectedHistoryPerson] = useState<string>('');
-  const [historySearchTerm, setHistorySearchTerm] = useState<string>('');
-  const [manualPartsHistory, setManualPartsHistory] = useState<ManualPartHistoryRecord[]>([]);
-  const [showManualHistoryForm, setShowManualHistoryForm] = useState(false);
-  const [histPersonName, setHistPersonName] = useState('');
-  const [histDateStr, setHistDateStr] = useState('');
-  const [histPartTitle, setHistPartTitle] = useState('');
-  const [histRoleType, setHistRoleType] = useState<'Publicador' | 'Ajudante'>('Publicador');
-  const [histPartner, setHistPartner] = useState('');
-  const [savingManualHistory, setSavingManualHistory] = useState(false);
-
   const [attendanceList, setAttendanceList] = useState<MonthlyAttendanceRecord[]>([]);
   const [showAttendanceForm, setShowAttendanceForm] = useState(false);
   const [attMonthLabel, setAttMonthLabel] = useState('Dezembro de 2026');
@@ -971,66 +869,6 @@ export default function App() {
 
   const centralizarMapaNoHorto = () => {
     setFocoMapa([...CENTRO_HORTO]);
-  };
-
-  const podeVerHistoricoPartes = isElderOrDev(currentUser);
-  const subAbaEscalasEfetiva: ScheduleSubTab =
-    !podeVerHistoricoPartes && scheduleSubTab === 'historico'
-      ? 'meio_de_semana'
-      : scheduleSubTab;
-
-  const abrirHistoricoDaPessoa = (nomePessoa: string) => {
-    if (!podeVerHistoricoPartes) return;
-    setSelectedHistoryPerson(nomePessoa);
-    setHistorySearchTerm('');
-    setActiveTab('escalas');
-    setScheduleSubTab('historico');
-  };
-
-  const salvarHistoricoManualNoBanco = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const nomeFinal = (histPersonName.trim() || pessoaAtivaHistorico).trim();
-    if (!nomeFinal || !histDateStr.trim()) return;
-
-    setSavingManualHistory(true);
-    try {
-      const res = await fetch(`${API_URL}/parts-history`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          personName: nomeFinal,
-          dateStr: histDateStr.trim(),
-          partTitle: histPartTitle.trim() || 'Designação na Reunião',
-          roleType: histRoleType,
-          partner: histPartner.trim() || undefined,
-        }),
-      });
-
-      if (res.ok) {
-        const criado: ManualPartHistoryRecord = await res.json();
-        setManualPartsHistory((prev) => [criado, ...prev]);
-        setSelectedHistoryPerson(nomeFinal);
-        setHistDateStr('');
-        setHistPartTitle('');
-        setHistPartner('');
-        setShowManualHistoryForm(false);
-      }
-    } catch {
-      alert('Erro ao salvar registro de histórico no PostgreSQL.');
-    } finally {
-      setSavingManualHistory(false);
-    }
-  };
-
-  const removerHistoricoManualDoBanco = async (id: string) => {
-    try {
-      const res = await fetch(`${API_URL}/parts-history/${id}`, { method: 'DELETE' });
-      if (res.ok) {
-        setManualPartsHistory((prev) => prev.filter((item) => item.id !== id));
-      }
-    } catch {
-      alert('Erro ao remover registro do PostgreSQL.');
-    }
   };
 
   const salvarAssistenciaMensalNoBanco = async (e: React.FormEvent) => {
@@ -1406,7 +1244,6 @@ export default function App() {
           resMidweek,
           resCleaning,
           resServicos,
-          resPartsHistory,
           resAttendance,
         ] = await Promise.all([
           fetch(`${API_URL}/members`).catch(() => null),
@@ -1414,15 +1251,27 @@ export default function App() {
           fetch(`${API_URL}/midweek-meetings`).catch(() => null),
           fetch(`${API_URL}/cleaning-schedules`).catch(() => null),
           fetch(`${API_URL}/servicos`).catch(() => null),
-          fetch(`${API_URL}/parts-history`).catch(() => null),
           fetch(`${API_URL}/attendance`).catch(() => null),
         ]);
 
         let listaMembros: MemberProfile[] = [];
         if (resMembers && resMembers.ok) {
           const dadosMembros = await resMembers.json();
-          if (Array.isArray(dadosMembros)) {
+          if (Array.isArray(dadosMembros) && dadosMembros.length > 0) {
             listaMembros = dadosMembros;
+            localStorage.setItem(MEMBERS_CACHE_KEY, JSON.stringify(dadosMembros));
+          }
+        }
+
+        // Se o banco oscilou ou está acordando, usa a última lista salva no aparelho
+        if (listaMembros.length === 0) {
+          try {
+            const cached = JSON.parse(localStorage.getItem(MEMBERS_CACHE_KEY) || '[]');
+            if (Array.isArray(cached) && cached.length > 0) {
+              listaMembros = cached;
+            }
+          } catch {
+            // ignora erro de cache
           }
         }
 
@@ -1456,11 +1305,6 @@ export default function App() {
           }
         }
 
-        if (resPartsHistory && resPartsHistory.ok) {
-          const dadosHist: ManualPartHistoryRecord[] = await resPartsHistory.json();
-          if (Array.isArray(dadosHist)) setManualPartsHistory(dadosHist);
-        }
-
         if (resAttendance && resAttendance.ok) {
           const dadosAtt: MonthlyAttendanceRecord[] = await resAttendance.json();
           if (Array.isArray(dadosAtt)) setAttendanceList(dadosAtt);
@@ -1485,8 +1329,17 @@ export default function App() {
       } catch (err) {
         console.warn('Modo Offline: a usar cache local.', err);
         if (!ignorarSelecaoAutomatica) {
-          setMembers((prev) => (prev.length > 0 ? prev : [MEMBRO_FALLBACK_PADRAO]));
-          aplicarUtilizador(MEMBRO_FALLBACK_PADRAO, [MEMBRO_FALLBACK_PADRAO]);
+          let fallbackList: MemberProfile[] = [MEMBRO_FALLBACK_PADRAO];
+          try {
+            const cached = JSON.parse(localStorage.getItem(MEMBERS_CACHE_KEY) || '[]');
+            if (Array.isArray(cached) && cached.length > 0) {
+              fallbackList = cached;
+            }
+          } catch {
+            // mantém fallback padrão
+          }
+          setMembers((prev) => (prev.length > 0 ? prev : fallbackList));
+          aplicarUtilizador(fallbackList[0], fallbackList);
         }
       } finally {
         setLoadingDb(false);
@@ -1656,9 +1509,9 @@ export default function App() {
     setPartTimerSeconds(0);
     setActiveTimerKey(null);
 
-    // 2) Salva no PostgreSQL e atualiza a aba Histórico imediatamente
+    // 2) Envia para o PostgreSQL (fica visível no Histórico da aba Administração)
     try {
-      const res = await fetch(`${API_URL}/parts-history`, {
+      await fetch(`${API_URL}/parts-history`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -1668,13 +1521,8 @@ export default function App() {
           roleType: 'Publicador',
         }),
       });
-
-      if (res.ok) {
-        const criado: ManualPartHistoryRecord = await res.json();
-        setManualPartsHistory((prev) => [criado, ...prev]);
-      }
     } catch {
-      // Se estiver offline ou rota indisponível, continua salvo no selo via localStorage
+      // Se estiver offline, continua salvo no selo via localStorage
     }
   };
 
@@ -1778,13 +1626,13 @@ export default function App() {
       const parts: MidweekPart[] = [
         {
           section: 'Cabecalho',
-          title: 'quarta-feira, 16 de dezembro de 2026 • EZEQUIEL 5-6',
-          description: 'Cântico 49: Como alegrar a Jeová',
-          assignee: 'Cântico 133: Quero ser um jovem leal',
+          title: 'quarta-feira, 23 de dezembro de 2026',
+          description: '',
+          assignee: '',
         },
         {
           section: 'TESOUROS DA PALAVRA DE DEUS',
-          title: '1. Pessoas que adoram ídolos deixam Jeová muito triste',
+          title: '1. Discurso',
           description: '(10 min)',
           assignee: '',
         },
@@ -1797,47 +1645,39 @@ export default function App() {
         {
           section: 'TESOUROS DA PALAVRA DE DEUS',
           title: '3. Leitura da Bíblia',
-          description: '(4 min) Eze. 6:1-10 (th lição 5)',
+          description: '(4 min)',
           assignee: '',
         },
         {
           section: 'FAÇA SEU MELHOR NO MINISTÉRIO',
           title: '4. Iniciando conversas',
-          description:
-            '(3 min) TESTEMUNHO PÚBLICO. A pessoa quer discutir com você. (lmd lição 4 ponto 5)',
+          description: '(3 min)',
           assignee: '',
           assistant: '',
         },
         {
           section: 'FAÇA SEU MELHOR NO MINISTÉRIO',
           title: '5. Cultivando o interesse',
-          description:
-            '(4 min) DE CASA EM CASA. Ofereça uma revista que fale sobre o assunto que vocês conversaram da última vez. (lmd lição 9 ponto 4)',
+          description: '(4 min)',
           assignee: '',
           assistant: '',
         },
         {
           section: 'FAÇA SEU MELHOR NO MINISTÉRIO',
-          title: '6. O que você diria?',
-          description:
-            '(5 min) Consideração. DE CASA EM CASA. Faça um resumo da lmd lição 1 ponto 4b. Mostre a imagem. Depois, pergunte',
+          title: '6. Fazendo discípulos / Discurso',
+          description: '(5 min)',
           assignee: '',
         },
         {
           section: 'NOSSA VIDA CRISTÃ',
-          title: 'Cântico 153: Jeová, me dá coragem',
-          assignee: '',
-        },
-        {
-          section: 'NOSSA VIDA CRISTÃ',
-          title: '7. Por que não participamos de cerimônias nacionalistas?',
-          description: '(15 min) Consideração.',
+          title: '7. Consideração',
+          description: '(15 min)',
           assignee: '',
         },
         {
           section: 'NOSSA VIDA CRISTÃ',
           title: '8. Estudo bíblico de congregação',
-          description: '(30 min) wcg cap. 21',
+          description: '(30 min)',
           assignee: '',
           assistant: '',
         },
@@ -1877,7 +1717,7 @@ export default function App() {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          weekLabel: '14–20 de dez. de 2026',
+          weekLabel: '21–27 de dez. de 2026',
           chairman: '',
           openingPrayer: '',
           closingPrayer: '',
@@ -1897,7 +1737,6 @@ export default function App() {
     }
   };
 
-  // Novo: puxa as próximas semanas direto do JW pelo backend
   const importarProximasSemanasJw = async () => {
     setImportingNextWeeks(true);
     const urls = [
@@ -2278,9 +2117,13 @@ export default function App() {
       setSavingMemberEdit(false);
     }
 
-    setMembers((prev) =>
-      prev.map((item) => (item.id === targetMember.id ? { ...item, ...payload } : item))
-    );
+    setMembers((prev) => {
+      const atualizada = prev.map((item) =>
+        item.id === targetMember.id ? { ...item, ...payload } : item
+      );
+      localStorage.setItem(MEMBERS_CACHE_KEY, JSON.stringify(atualizada));
+      return atualizada;
+    });
     if (currentUser.id === targetMember.id) {
       setCurrentUser((prev) => (prev ? { ...prev, ...payload } : prev));
     }
@@ -2348,7 +2191,6 @@ export default function App() {
     });
   };
 
-  // Otimizado: não recria o setInterval nem grava no localStorage a cada segundo
   useEffect(() => {
     if (!currentUser || !podeAtivarCronometro) return;
     const storageKey = `@horto:timer_${currentUser.id}`;
@@ -2841,6 +2683,7 @@ export default function App() {
     };
     const novaLista = [...members, criadoLocal];
     setMembers(novaLista);
+    localStorage.setItem(MEMBERS_CACHE_KEY, JSON.stringify(novaLista));
     aplicarUtilizador(criadoLocal, novaLista);
     setShowNewMemberForm(false);
     setNewName('');
@@ -3006,7 +2849,17 @@ export default function App() {
         attendanceList={attendanceList}
         mesAtual={MES_ATUAL}
         onRefreshData={() => carregarDadosDoBanco(true)}
-        onExitAdmin={() => setIsAdminMode(false)}
+        onExitAdmin={() => {
+          try {
+            const salvo = JSON.parse(
+              localStorage.getItem('@horto:weekend_schedules_by_week') || '{}'
+            );
+            setWeekendByWeek(salvo);
+          } catch {
+            // ignora erro de leitura
+          }
+          setIsAdminMode(false);
+        }}
       />
     );
   }
@@ -3078,41 +2931,6 @@ export default function App() {
         (x) => x.weekLabel.trim().toLowerCase() === m.weekLabel.trim().toLowerCase()
       ) === idx
   );
-
-  const historicoPorPessoa = (() => {
-    const base = buildPeoplePartsHistory(listaSemanasDisponiveis);
-    manualPartsHistory.forEach((item) => {
-      const nome = item.personName.trim();
-      if (!nome) return;
-      if (!base[nome]) base[nome] = [];
-      base[nome].unshift({
-        id: item.id,
-        weekLabel: 'Registro Manual',
-        meetingDate: item.dateStr,
-        section: 'Histórico Manual • PostgreSQL',
-        partTitle: item.partTitle,
-        roleType: item.roleType === 'Ajudante' ? 'Ajudante' : 'Publicador',
-        partner: item.partner || undefined,
-      });
-    });
-    return base;
-  })();
-
-  const pessoasComHistorico = Object.keys(historicoPorPessoa).sort((a, b) =>
-    a.localeCompare(b, 'pt-BR')
-  );
-  const pessoasFiltradasHistorico = pessoasComHistorico.filter((nome) =>
-    nome.toLowerCase().includes(historySearchTerm.trim().toLowerCase())
-  );
-  const pessoaAtivaHistorico =
-    selectedHistoryPerson && historicoPorPessoa[selectedHistoryPerson]
-      ? selectedHistoryPerson
-      : historicoPorPessoa[currentUser.name]
-      ? currentUser.name
-      : pessoasFiltradasHistorico[0] || pessoasComHistorico[0] || '';
-  const registrosPessoaHistorico = pessoaAtivaHistorico
-    ? historicoPorPessoa[pessoaAtivaHistorico] || []
-    : [];
 
   const autoWeekIdx = findCurrentWeekIndex(listaSemanasDisponiveis);
   const indiceSeguro =
@@ -3205,15 +3023,10 @@ export default function App() {
   };
 
   const quadraAtiva = areasDesenhadas.find((a) => a.id === activeAreaId) || null;
-  const mostrarHistoricoWeb = podeVerHistoricoPartes && subAbaEscalasEfetiva === 'historico';
 
   return (
     <div className={darkMode ? 'bg-[#121A13] text-[#EAECE9] min-h-screen' : 'bg-[#2C3A2B] text-white min-h-screen'}>
-      <div
-        className={`${
-          mostrarHistoricoWeb ? 'max-w-md md:max-w-4xl' : 'max-w-md'
-        } mx-auto p-5 flex flex-col justify-between min-h-screen font-sans transition-all`}
-      >
+      <div className="max-w-md mx-auto p-5 flex flex-col justify-between min-h-screen font-sans transition-all">
         <div>
           <div className="flex justify-between items-center mb-4">
             <button
@@ -3378,7 +3191,7 @@ export default function App() {
                     ) : (
                       <div className="rounded-2xl p-3.5 bg-[#121A13]/60 border border-[#2F4231] text-left">
                         <p className="text-xs font-bold text-amber-300">
-                          🔒 Cronômetro bloqueado para este membro
+                          🔒 Cronômetro bloqueado para este perfil
                         </p>
                         <p className="text-[11px] opacity-80 mt-0.5">
                           Um Ancião ou Desenvolvedor pode liberar o cronômetro na aba Relatórios.
@@ -3896,7 +3709,7 @@ export default function App() {
                 </div>
 
                 {podeEnviarDesignacoes ? (
-                  subAbaEscalasEfetiva === 'fim_de_semana' ? (
+                  scheduleSubTab === 'fim_de_semana' ? (
                     <button
                       type="button"
                       onClick={() => {
@@ -3907,7 +3720,7 @@ export default function App() {
                     >
                       {showWeekendEditor ? '✕ Fechar' : '✏️ Editar'}
                     </button>
-                  ) : subAbaEscalasEfetiva === 'meio_de_semana' ? (
+                  ) : scheduleSubTab === 'meio_de_semana' ? (
                     <button
                       type="button"
                       onClick={() => {
@@ -3988,16 +3801,12 @@ export default function App() {
                 </div>
               )}
 
-              <div
-                className={`grid ${
-                  podeVerHistoricoPartes ? 'grid-cols-4' : 'grid-cols-3'
-                } border-b border-[#2F4231] text-[10px] font-extrabold uppercase tracking-wider`}
-              >
+              <div className="grid grid-cols-3 border-b border-[#2F4231] text-[10px] font-extrabold uppercase tracking-wider">
                 <button
                   type="button"
                   onClick={() => setScheduleSubTab('meio_de_semana')}
                   className={`py-2.5 text-center border-b-2 transition cursor-pointer ${
-                    subAbaEscalasEfetiva === 'meio_de_semana'
+                    scheduleSubTab === 'meio_de_semana'
                       ? 'border-[#C89B3C] text-[#C89B3C]'
                       : 'border-transparent text-[#8FA38B]'
                   }`}
@@ -4008,7 +3817,7 @@ export default function App() {
                   type="button"
                   onClick={() => setScheduleSubTab('fim_de_semana')}
                   className={`py-2.5 text-center border-b-2 transition cursor-pointer ${
-                    subAbaEscalasEfetiva === 'fim_de_semana'
+                    scheduleSubTab === 'fim_de_semana'
                       ? 'border-[#C89B3C] text-[#C89B3C]'
                       : 'border-transparent text-[#8FA38B]'
                   }`}
@@ -4019,29 +3828,16 @@ export default function App() {
                   type="button"
                   onClick={() => setScheduleSubTab('servico')}
                   className={`py-2.5 text-center border-b-2 transition cursor-pointer ${
-                    subAbaEscalasEfetiva === 'servico'
+                    scheduleSubTab === 'servico'
                       ? 'border-[#C89B3C] text-[#C89B3C]'
                       : 'border-transparent text-[#8FA38B]'
                   }`}
                 >
                   Serviço
                 </button>
-                {podeVerHistoricoPartes && (
-                  <button
-                    type="button"
-                    onClick={() => setScheduleSubTab('historico')}
-                    className={`py-2.5 text-center border-b-2 transition cursor-pointer ${
-                      subAbaEscalasEfetiva === 'historico'
-                        ? 'border-[#C89B3C] text-[#C89B3C]'
-                        : 'border-transparent text-[#8FA38B]'
-                    }`}
-                  >
-                    Histórico
-                  </button>
-                )}
               </div>
 
-              {showNewMidweekForm && podeEnviarDesignacoes && subAbaEscalasEfetiva === 'meio_de_semana' && (
+              {showNewMidweekForm && podeEnviarDesignacoes && scheduleSubTab === 'meio_de_semana' && (
                 <form onSubmit={salvarReuniaoMeioSemana} className={`rounded-2xl p-4 border space-y-2.5 text-xs ${cardStyle}`}>
                   <h3 className="font-bold text-sm text-emerald-400">
                     {editingMidweekId ? 'Editar Reunião' : 'Nova Semana no PostgreSQL'}
@@ -4052,7 +3848,7 @@ export default function App() {
                       <input
                         type="text"
                         required
-                        placeholder="Ex: 14–20 de dez. de 2026"
+                        placeholder="Ex: 21–27 de dez. de 2026"
                         value={mwWeekLabel}
                         onChange={(e) => setMwWeekLabel(e.target.value)}
                         className="w-full p-2 rounded-lg bg-[#121A13] border border-[#3A523D] text-white"
@@ -4062,7 +3858,7 @@ export default function App() {
                       <label className="block mb-1 opacity-80">Data da Reunião:</label>
                       <input
                         type="text"
-                        placeholder="Ex: quarta-feira, 16 de dezembro"
+                        placeholder="Ex: quarta-feira, 23 de dezembro"
                         value={mwMeetingDay}
                         onChange={(e) => setMwMeetingDay(e.target.value)}
                         className="w-full p-2 rounded-lg bg-[#121A13] border border-[#3A523D] text-white"
@@ -4140,7 +3936,7 @@ export default function App() {
                 </form>
               )}
 
-              {subAbaEscalasEfetiva === 'meio_de_semana' && (
+              {scheduleSubTab === 'meio_de_semana' && (
                 <div className="space-y-4">
                   {switchingWeek ? (
                     <div className="py-16 flex justify-center items-center">
@@ -4191,19 +3987,9 @@ export default function App() {
                             </span>
                             <div className="flex items-center gap-1.5">
                               {semanaSelecionada.chairman ? (
-                                podeVerHistoricoPartes ? (
-                                  <button
-                                    type="button"
-                                    onClick={() => abrirHistoricoDaPessoa(semanaSelecionada.chairman)}
-                                    className="text-white hover:text-[#C89B3C] font-bold text-base text-left cursor-pointer"
-                                  >
-                                    {semanaSelecionada.chairman}
-                                  </button>
-                                ) : (
-                                  <strong className="text-white font-bold text-base">
-                                    {semanaSelecionada.chairman}
-                                  </strong>
-                                )
+                                <strong className="text-white font-bold text-base">
+                                  {semanaSelecionada.chairman}
+                                </strong>
                               ) : (
                                 <span className="text-sm italic text-[#8FA38B]">Sem nome</span>
                               )}
@@ -4250,19 +4036,9 @@ export default function App() {
                             </span>
                             <div className="flex items-center gap-1.5">
                               {semanaSelecionada.openingPrayer ? (
-                                podeVerHistoricoPartes ? (
-                                  <button
-                                    type="button"
-                                    onClick={() => abrirHistoricoDaPessoa(semanaSelecionada.openingPrayer)}
-                                    className="text-white hover:text-[#C89B3C] font-bold text-base text-left cursor-pointer"
-                                  >
-                                    {semanaSelecionada.openingPrayer}
-                                  </button>
-                                ) : (
-                                  <strong className="text-white font-bold text-base">
-                                    {semanaSelecionada.openingPrayer}
-                                  </strong>
-                                )
+                                <strong className="text-white font-bold text-base">
+                                  {semanaSelecionada.openingPrayer}
+                                </strong>
                               ) : (
                                 <span className="text-sm italic text-[#8FA38B]">Sem nome</span>
                               )}
@@ -4353,19 +4129,9 @@ export default function App() {
                                     {!isSongOnly && (
                                       <div className="flex items-center gap-1.5">
                                         {item.assignee ? (
-                                          podeVerHistoricoPartes ? (
-                                            <button
-                                              type="button"
-                                              onClick={() => abrirHistoricoDaPessoa(item.assignee)}
-                                              className="block text-base font-extrabold text-white hover:text-[#C89B3C] text-left cursor-pointer"
-                                            >
-                                              {item.assignee}
-                                            </button>
-                                          ) : (
-                                            <p className="text-base font-extrabold text-white">
-                                              {item.assignee}
-                                            </p>
-                                          )
+                                          <p className="text-base font-extrabold text-white">
+                                            {item.assignee}
+                                          </p>
                                         ) : (
                                           <span className="text-sm italic text-[#8FA38B]">Sem nome</span>
                                         )}
@@ -4390,19 +4156,9 @@ export default function App() {
                                       </div>
                                     )}
                                     {item.assistant && (
-                                      podeVerHistoricoPartes ? (
-                                        <button
-                                          type="button"
-                                          onClick={() => abrirHistoricoDaPessoa(item.assistant!)}
-                                          className="block text-sm font-semibold text-[#8FA38B] hover:text-white text-left cursor-pointer"
-                                        >
-                                          {item.assistant}
-                                        </button>
-                                      ) : (
-                                        <p className="text-sm font-semibold text-[#8FA38B]">
-                                          {item.assistant}
-                                        </p>
-                                      )
+                                      <p className="text-sm font-semibold text-[#8FA38B]">
+                                        {item.assistant}
+                                      </p>
                                     )}
                                   </div>
                                 );
@@ -4424,19 +4180,9 @@ export default function App() {
                             </span>
                             <div className="flex items-center gap-1.5">
                               {semanaSelecionada.closingPrayer ? (
-                                podeVerHistoricoPartes ? (
-                                  <button
-                                    type="button"
-                                    onClick={() => abrirHistoricoDaPessoa(semanaSelecionada.closingPrayer)}
-                                    className="text-white hover:text-[#C89B3C] font-bold text-base text-left cursor-pointer"
-                                  >
-                                    {semanaSelecionada.closingPrayer}
-                                  </button>
-                                ) : (
-                                  <strong className="text-white font-bold text-base">
-                                    {semanaSelecionada.closingPrayer}
-                                  </strong>
-                                )
+                                <strong className="text-white font-bold text-base">
+                                  {semanaSelecionada.closingPrayer}
+                                </strong>
                               ) : (
                                 <span className="text-sm italic text-[#8FA38B]">Sem nome</span>
                               )}
@@ -4535,7 +4281,7 @@ export default function App() {
                         >
                           {importingSampleWeek
                             ? 'Carregando...'
-                            : '📥 Carregar Semana 14–20 de dez. de 2026 (Ezequiel 5-6)'}
+                            : '📥 Carregar Semana 21–27 de dez. de 2026'}
                         </button>
                       )}
                     </div>
@@ -4543,7 +4289,7 @@ export default function App() {
                 </div>
               )}
 
-              {subAbaEscalasEfetiva === 'fim_de_semana' && (
+              {scheduleSubTab === 'fim_de_semana' && (
                 <div className="space-y-4">
                   {switchingWeek ? (
                     <div className="py-16 flex justify-center items-center">
@@ -4560,7 +4306,7 @@ export default function App() {
                             <label className="block mb-1 opacity-80">Data da reunião:</label>
                             <input
                               type="text"
-                              placeholder="Ex: sábado, 19 de dezembro de 2026"
+                              placeholder="Ex: sábado, 26 de dezembro de 2026"
                               value={dadosFimDeSemana.meetingDate}
                               onChange={(e) =>
                                 salvarFimDeSemanaLocal({
@@ -5136,7 +4882,7 @@ export default function App() {
                 </div>
               )}
 
-              {subAbaEscalasEfetiva === 'servico' && (
+              {scheduleSubTab === 'servico' && (
                 <div className="space-y-4">
                   <div className={`rounded-2xl p-3.5 border space-y-3 ${cardStyle}`}>
                     <div className="flex items-center justify-between gap-2">
@@ -5470,276 +5216,6 @@ export default function App() {
                       </div>
                     </div>
                   ))}
-                </div>
-              )}
-
-              {podeVerHistoricoPartes && subAbaEscalasEfetiva === 'historico' && (
-                <div className="space-y-3.5 text-xs">
-                  <div className={`rounded-2xl p-4 border space-y-3 ${cardStyle}`}>
-                    <div className="flex flex-wrap justify-between items-center gap-3">
-                      <div>
-                        <span className="text-[10px] uppercase tracking-widest text-[#C89B3C] font-extrabold block">
-                          Anciãos e Desenvolvedores • PostgreSQL
-                        </span>
-                        <strong className="text-sm text-white">
-                          Histórico de Partes por Pessoa ({pessoasComHistorico.length})
-                        </strong>
-                      </div>
-
-                      <div className="flex flex-wrap items-center gap-2 text-[11px] font-bold">
-                        {pessoaAtivaHistorico && (
-                          <>
-                            <span className="px-2.5 py-1 rounded-full bg-emerald-950 text-emerald-300 border border-emerald-700">
-                              Publicador:{' '}
-                              {registrosPessoaHistorico.filter((r) => r.roleType === 'Publicador').length}
-                            </span>
-                            <span className="px-2.5 py-1 rounded-full bg-sky-950 text-sky-300 border border-sky-700">
-                              Ajudante:{' '}
-                              {registrosPessoaHistorico.filter((r) => r.roleType === 'Ajudante').length}
-                            </span>
-                          </>
-                        )}
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setHistPersonName(pessoaAtivaHistorico || '');
-                            setShowManualHistoryForm((prev) => !prev);
-                          }}
-                          className="px-3 py-1 rounded-xl bg-[#466044] hover:bg-[#537150] text-white cursor-pointer"
-                        >
-                          {showManualHistoryForm ? '✕ Fechar' : '+ Registrar Parte'}
-                        </button>
-                      </div>
-                    </div>
-
-                    {showManualHistoryForm && (
-                      <form
-                        onSubmit={salvarHistoricoManualNoBanco}
-                        className="p-3 rounded-xl bg-[#121A13]/60 border border-[#2F4231] space-y-2.5"
-                      >
-                        <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
-                          <div>
-                            <label className="block text-[10px] uppercase text-[#8FA38B] font-bold mb-1">
-                              Nome da Pessoa:
-                            </label>
-                            <input
-                              type="text"
-                              required
-                              placeholder="Nome do publicador"
-                              value={histPersonName}
-                              onChange={(e) => setHistPersonName(e.target.value)}
-                              className="w-full p-2 rounded-lg bg-[#121A13] border border-[#3A523D] text-white"
-                            />
-                          </div>
-                          <div>
-                            <label className="block text-[10px] uppercase text-[#8FA38B] font-bold mb-1">
-                              Data / Semana:
-                            </label>
-                            <input
-                              type="text"
-                              required
-                              placeholder="Ex: 16/12/2026"
-                              value={histDateStr}
-                              onChange={(e) => setHistDateStr(e.target.value)}
-                              className="w-full p-2 rounded-lg bg-[#121A13] border border-[#3A523D] text-white"
-                            />
-                          </div>
-                        </div>
-
-                        <div className="grid grid-cols-1 md:grid-cols-3 gap-2">
-                          <div>
-                            <label className="block text-[10px] uppercase text-[#8FA38B] font-bold mb-1">
-                              Parte / Designação:
-                            </label>
-                            <input
-                              type="text"
-                              required
-                              placeholder="Ex: Leitura da Bíblia"
-                              value={histPartTitle}
-                              onChange={(e) => setHistPartTitle(e.target.value)}
-                              className="w-full p-2 rounded-lg bg-[#121A13] border border-[#3A523D] text-white"
-                            />
-                          </div>
-                          <div>
-                            <label className="block text-[10px] uppercase text-[#8FA38B] font-bold mb-1">
-                              Função:
-                            </label>
-                            <select
-                              value={histRoleType}
-                              onChange={(e) =>
-                                setHistRoleType(e.target.value as 'Publicador' | 'Ajudante')
-                              }
-                              className="w-full p-2 rounded-lg bg-[#121A13] border border-[#3A523D] text-white"
-                            >
-                              <option value="Publicador">Publicador</option>
-                              <option value="Ajudante">Ajudante</option>
-                            </select>
-                          </div>
-                          <div>
-                            <label className="block text-[10px] uppercase text-[#8FA38B] font-bold mb-1">
-                              Com quem fez (opcional):
-                            </label>
-                            <input
-                              type="text"
-                              placeholder="Nome do parceiro"
-                              value={histPartner}
-                              onChange={(e) => setHistPartner(e.target.value)}
-                              className="w-full p-2 rounded-lg bg-[#121A13] border border-[#3A523D] text-white"
-                            />
-                          </div>
-                        </div>
-
-                        <button
-                          type="submit"
-                          disabled={savingManualHistory}
-                          className="w-full py-2 rounded-lg font-bold bg-emerald-700 hover:bg-emerald-600 disabled:opacity-50 text-white cursor-pointer"
-                        >
-                          {savingManualHistory ? 'Salvando...' : '💾 Salvar Registro no PostgreSQL'}
-                        </button>
-                      </form>
-                    )}
-
-                    {pessoasComHistorico.length > 0 ? (
-                      <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
-                        <div>
-                          <label className="block text-[10px] uppercase text-[#8FA38B] font-bold mb-1">
-                            Buscar Pessoa:
-                          </label>
-                          <input
-                            type="text"
-                            placeholder="Digite o nome..."
-                            value={historySearchTerm}
-                            onChange={(e) => setHistorySearchTerm(e.target.value)}
-                            className="w-full p-2 rounded-lg bg-[#121A13] border border-[#3A523D] text-white"
-                          />
-                        </div>
-
-                        <div>
-                          <label className="block text-[10px] uppercase text-[#8FA38B] font-bold mb-1">
-                            Pessoa Selecionada:
-                          </label>
-                          <select
-                            value={pessoaAtivaHistorico}
-                            onChange={(e) => setSelectedHistoryPerson(e.target.value)}
-                            className="w-full p-2 rounded-lg bg-[#121A13] border border-[#3A523D] text-white font-semibold"
-                          >
-                            {pessoasFiltradasHistorico.map((nome) => (
-                              <option key={nome} value={nome}>
-                                {nome} ({(historicoPorPessoa[nome] || []).length} parte(s))
-                              </option>
-                            ))}
-                          </select>
-                        </div>
-                      </div>
-                    ) : (
-                      <p className="opacity-75 text-center py-3">
-                        Nenhum registro no histórico ainda. Clique em <strong>+ Registrar Parte</strong> para começar do zero.
-                      </p>
-                    )}
-                  </div>
-
-                  {pessoaAtivaHistorico && (
-                    <div className={`rounded-2xl border overflow-hidden ${cardStyle}`}>
-                      <div className="px-4 py-2.5 bg-[#121A13]/60 border-b border-[#2F4231] flex justify-between items-center">
-                        <strong className="text-sm text-white">{pessoaAtivaHistorico}</strong>
-                        <span className="text-[11px] text-[#A5B8A3]">
-                          {registrosPessoaHistorico.length} registro(s)
-                        </span>
-                      </div>
-
-                      {registrosPessoaHistorico.length === 0 ? (
-                        <p className="opacity-75 text-center py-6">
-                          Nenhuma parte registrada para esta pessoa.
-                        </p>
-                      ) : (
-                        <div className="overflow-x-auto">
-                          <table className="w-full text-left border-collapse text-xs">
-                            <thead>
-                              <tr className="bg-[#121A13]/80 text-[#A5B8A3] uppercase text-[10px] tracking-wider border-b border-[#2F4231]">
-                                <th className="py-2.5 px-3">Quando</th>
-                                <th className="py-2.5 px-3">Parte</th>
-                                <th className="py-2.5 px-3">Função</th>
-                                <th className="py-2.5 px-3">Com quem fez</th>
-                                <th className="py-2.5 px-3 text-right">Ação</th>
-                              </tr>
-                            </thead>
-                            <tbody className="divide-y divide-[#2F4231]/70">
-                              {registrosPessoaHistorico.map((reg, idx) => {
-                                const ehAjudante = reg.roleType === 'Ajudante';
-                                return (
-                                  <tr
-                                    key={`${reg.id || reg.weekLabel}-${reg.partTitle}-${idx}`}
-                                    className="hover:bg-[#121A13]/40 transition"
-                                  >
-                                    <td className="py-2.5 px-3 align-top whitespace-nowrap">
-                                      <strong className="text-white block">{reg.weekLabel}</strong>
-                                      <span className="text-[11px] text-[#A5B8A3]">
-                                        {reg.meetingDate}
-                                      </span>
-                                    </td>
-
-                                    <td className="py-2.5 px-3 align-top">
-                                      <span className="font-bold text-white block">
-                                        {reg.partTitle}
-                                      </span>
-                                      <span className="text-[10px] text-[#8FA38B]">
-                                        {reg.section}
-                                      </span>
-                                    </td>
-
-                                    <td className="py-2.5 px-3 align-top whitespace-nowrap">
-                                      <span
-                                        className={`inline-block text-[10px] font-bold px-2 py-0.5 rounded-full border ${
-                                          ehAjudante
-                                            ? 'bg-sky-950 text-sky-300 border-sky-700'
-                                            : 'bg-emerald-950 text-emerald-300 border-emerald-700'
-                                        }`}
-                                      >
-                                        {ehAjudante ? 'Ajudante' : 'Publicador'}
-                                      </span>
-                                    </td>
-
-                                    <td className="py-2.5 px-3 align-top">
-                                      {reg.partner ? (
-                                        <div>
-                                          <span className="text-[10px] text-[#8FA38B] block">
-                                            {ehAjudante ? 'Titular' : 'Ajudante'}
-                                          </span>
-                                          <button
-                                            type="button"
-                                            onClick={() => abrirHistoricoDaPessoa(reg.partner!)}
-                                            className="font-bold text-[#C89B3C] hover:underline cursor-pointer text-left"
-                                          >
-                                            {reg.partner}
-                                          </button>
-                                        </div>
-                                      ) : (
-                                        <span className="opacity-60">—</span>
-                                      )}
-                                    </td>
-
-                                    <td className="py-2.5 px-3 align-top text-right">
-                                      {reg.id ? (
-                                        <button
-                                          type="button"
-                                          onClick={() => removerHistoricoManualDoBanco(reg.id!)}
-                                          className="px-2 py-0.5 rounded bg-red-950/90 hover:bg-red-900 text-red-200 border border-red-800/70 text-[10px] font-bold cursor-pointer"
-                                        >
-                                          🗑️
-                                        </button>
-                                      ) : (
-                                        <span className="text-[10px] opacity-50">Auto</span>
-                                      )}
-                                    </td>
-                                  </tr>
-                                );
-                              })}
-                            </tbody>
-                          </table>
-                        </div>
-                      )}
-                    </div>
-                  )}
                 </div>
               )}
             </div>

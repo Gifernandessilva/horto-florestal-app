@@ -1,6 +1,5 @@
 /* cspell:disable */
 import { useState, useEffect, useRef } from 'react';
-import MeetingPartTimer, { type TimerPartOption } from './MeetingPartTimer';
 
 export interface AdminMemberProfile {
   id: string;
@@ -961,8 +960,16 @@ export default function AdminPanel({
   };
 
   // ==================== DESIGNAÇÕES ====================
+  const midweekMeetingsUnicas = midweekMeetings.filter(
+    (m, idx, arr) =>
+      arr.findIndex(
+        (x) => x.weekLabel.trim().toLowerCase() === m.weekLabel.trim().toLowerCase()
+      ) === idx
+  );
   const reuniaoAtiva =
-    midweekMeetings.find((m) => m.id === selectedMeetingId) || midweekMeetings[0] || null;
+    midweekMeetingsUnicas.find((m) => m.id === selectedMeetingId) ||
+    midweekMeetingsUnicas[0] ||
+    null;
   const partesDaReuniaoAtiva = reuniaoAtiva ? parsePartsSafe(reuniaoAtiva.partsJson) : [];
   const cabecalhoReuniaoAtiva = partesDaReuniaoAtiva.find((p) => p.section === 'Cabecalho');
   const partesCorpoReuniao = partesDaReuniaoAtiva.filter((p) => p.section !== 'Cabecalho');
@@ -1201,68 +1208,6 @@ export default function AdminPanel({
       return next;
     });
   };
-
-  // Opções compartilhadas para o Cronômetro das Partes (Meio e Fim de Semana)
-  const timerPartOptions: TimerPartOption[] = [
-    ...(reuniaoAtiva
-      ? [
-          {
-            meetingType: 'Meio de Semana' as const,
-            weekLabel: reuniaoAtiva.weekLabel,
-            partTitle: 'Presidente da Reunião',
-            assignee: reuniaoAtiva.chairman,
-            targetMinutes: 3,
-          },
-          {
-            meetingType: 'Meio de Semana' as const,
-            weekLabel: reuniaoAtiva.weekLabel,
-            partTitle: 'Oração Inicial',
-            assignee: reuniaoAtiva.openingPrayer,
-            targetMinutes: 2,
-          },
-          ...partesCorpoReuniao
-            .filter((p) => p.section !== 'ÁUDIO/VÍDEO & INDICADORES')
-            .map((p): TimerPartOption => {
-              const matchMin = (p.description || p.title).match(/(\d+)\s*min/i);
-              return {
-                meetingType: 'Meio de Semana',
-                weekLabel: reuniaoAtiva.weekLabel,
-                partTitle: p.title,
-                assignee: p.assignee,
-                targetMinutes: matchMin ? Number(matchMin[1]) : 10,
-              };
-            }),
-          {
-            meetingType: 'Meio de Semana' as const,
-            weekLabel: reuniaoAtiva.weekLabel,
-            partTitle: 'Oração Final',
-            assignee: reuniaoAtiva.closingPrayer,
-            targetMinutes: 2,
-          },
-        ]
-      : []),
-    {
-      meetingType: 'Fim de Semana' as const,
-      weekLabel: reuniaoAtiva?.weekLabel || chaveFdsAtiva,
-      partTitle: 'Presidente (Fim de Semana)',
-      assignee: dadosFdsAtual.chairman,
-      targetMinutes: 3,
-    },
-    {
-      meetingType: 'Fim de Semana' as const,
-      weekLabel: reuniaoAtiva?.weekLabel || chaveFdsAtiva,
-      partTitle: dadosFdsAtual.publicTalkTitle || 'Discurso Público',
-      assignee: dadosFdsAtual.publicTalkSpeaker,
-      targetMinutes: 30,
-    },
-    {
-      meetingType: 'Fim de Semana' as const,
-      weekLabel: reuniaoAtiva?.weekLabel || chaveFdsAtiva,
-      partTitle: dadosFdsAtual.watchtowerTitle || 'Estudo de A Sentinela',
-      assignee: dadosFdsAtual.watchtowerReader,
-      targetMinutes: 60,
-    },
-  ];
 
   // Matriz de Privilégios helpers
   const alternarPrivilegio = (memberId: string, priv: string) => {
@@ -2305,9 +2250,9 @@ export default function AdminPanel({
                         ✕
                       </button>
                     </div>
-                    {midweekMeetings.length > 0 ? (
+                    {midweekMeetingsUnicas.length > 0 ? (
                       <div className="space-y-2 text-xs">
-                        {midweekMeetings.slice(0, 3).map((m) => (
+                        {midweekMeetingsUnicas.slice(0, 3).map((m) => (
                           <div
                             key={m.id}
                             className="p-2 bg-[#F8F8F7] border border-[#E5E5E0] rounded-[2px] flex justify-between"
@@ -3338,18 +3283,6 @@ export default function AdminPanel({
           {/* ================= 8. DESIGNAÇÕES: MEIO DE SEMANA ================= */}
           {section === 'designacoes_meio_semana' && (
             <div className="space-y-4 text-xs">
-              <div className="print:hidden">
-                <MeetingPartTimer
-                  apiUrl={apiUrl}
-                  theme="light"
-                  weekLabel={reuniaoAtiva?.weekLabel || 'Semana Atual'}
-                  defaultMeetingType="Meio de Semana"
-                  options={timerPartOptions}
-                  canControl={true}
-                  onSavedToPostgres={() => void onRefreshData()}
-                />
-              </div>
-
               {showNewWeekBox && (
                 <form
                   onSubmit={criarNovaSemanaAdmin}
@@ -3456,7 +3389,7 @@ export default function AdminPanel({
                 </form>
               )}
 
-              {midweekMeetings.length > 0 && (
+              {midweekMeetingsUnicas.length > 0 && (
                 <div className="bg-white border border-[#DEE2E6] rounded-[2px] p-3 flex flex-wrap items-center justify-between gap-2 print:hidden">
                   <div className="flex items-center gap-2">
                     <span className="font-bold text-[#495057]">Semana selecionada:</span>
@@ -3468,7 +3401,7 @@ export default function AdminPanel({
                       }}
                       className="p-1.5 rounded-[2px] border border-[#CED4DA] font-bold text-[#212529] bg-white"
                     >
-                      {midweekMeetings.map((m) => (
+                      {midweekMeetingsUnicas.map((m) => (
                         <option key={m.id} value={m.id}>
                           {m.weekLabel}
                         </option>
@@ -3599,12 +3532,6 @@ export default function AdminPanel({
                     <span className="text-[10px] uppercase tracking-widest font-bold opacity-90">
                       MEIO DE SEMANA
                     </span>
-                    <strong className="text-sm mt-1 leading-snug">{reuniaoAtiva.weekLabel}</strong>
-                    {cabecalhoReuniaoAtiva?.title && (
-                      <span className="text-[11px] mt-2 opacity-90 border-t border-white/25 pt-2">
-                        {cabecalhoReuniaoAtiva.title}
-                      </span>
-                    )}
                   </div>
 
                   <div className="flex-1 p-5 space-y-4">
@@ -3756,19 +3683,7 @@ export default function AdminPanel({
           {/* ================= 9. DESIGNAÇÕES: FIM DE SEMANA ================= */}
           {section === 'designacoes_fim_semana' && (
             <div className="space-y-4 text-xs">
-              <div className="print:hidden">
-                <MeetingPartTimer
-                  apiUrl={apiUrl}
-                  theme="light"
-                  weekLabel={reuniaoAtiva?.weekLabel || chaveFdsAtiva}
-                  defaultMeetingType="Fim de Semana"
-                  options={timerPartOptions}
-                  canControl={true}
-                  onSavedToPostgres={() => void onRefreshData()}
-                />
-              </div>
-
-              {midweekMeetings.length > 0 && (
+              {midweekMeetingsUnicas.length > 0 && (
                 <div className="bg-white border border-[#DEE2E6] rounded-[2px] p-3 flex items-center gap-2 print:hidden">
                   <span className="font-bold text-[#495057]">Semana de referência:</span>
                   <select
@@ -3776,7 +3691,7 @@ export default function AdminPanel({
                     onChange={(e) => setSelectedMeetingId(e.target.value)}
                     className="p-1.5 rounded-[2px] border border-[#CED4DA] font-bold text-[#212529] bg-white"
                   >
-                    {midweekMeetings.map((m) => (
+                    {midweekMeetingsUnicas.map((m) => (
                       <option key={m.id} value={m.id}>
                         {m.weekLabel}
                       </option>
@@ -4030,6 +3945,19 @@ export default function AdminPanel({
                     <option key={m.id} value={m.name} />
                   ))}
                 </datalist>
+
+                <div className="pt-3 border-t border-[#EFEFEF] flex justify-end print:hidden">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      salvarFimDeSemanaAdmin(dadosFdsAtual);
+                      alert('✅ Programação de Fim de Semana salva no app!');
+                    }}
+                    className="px-4 py-2 rounded-[2px] bg-[#9E8B5E] hover:bg-[#8A784E] text-white font-bold cursor-pointer"
+                  >
+                    💾 Salvar Fim de Semana
+                  </button>
+                </div>
               </div>
             </div>
           )}

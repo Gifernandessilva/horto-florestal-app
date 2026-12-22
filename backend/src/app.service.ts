@@ -284,4 +284,75 @@ export class AppService {
       where: { id },
     });
   }
+
+  async getMembers() {
+    return this.prisma.member.findMany({
+      orderBy: { name: 'asc' },
+    });
+  }
+
+  async createMember(data: {
+    name: string;
+    phone: string;
+    pin?: string;
+    role?: string;
+    monthlyGoal?: number;
+    yearlyGoal?: number;
+    serviceGroup?: string;
+    canUseTimer?: boolean;
+    canViewAllHours?: boolean;
+    canAssignParts?: boolean;
+  }) {
+    return this.prisma.member.create({
+      data: {
+        name: data.name,
+        phone: data.phone,
+        pin: data.pin || '1234',
+        role: data.role || 'PUBLICADOR',
+        monthlyGoal: Number(data.monthlyGoal) || 0,
+        yearlyGoal: Number(data.yearlyGoal) || (Number(data.monthlyGoal) || 0) * 12,
+        serviceGroup: data.serviceGroup || 'Sem grupo',
+        canUseTimer: Boolean(data.canUseTimer),
+        canViewAllHours: Boolean(data.canViewAllHours),
+        canAssignParts: Boolean(data.canAssignParts),
+      },
+    });
+  }
+
+  async updateMember(
+    id: string,
+    data: {
+      name?: string;
+      phone?: string;
+      role?: string;
+      monthlyGoal?: number;
+      yearlyGoal?: number;
+      serviceGroup?: string;
+      canUseTimer?: boolean;
+      canViewAllHours?: boolean;
+      canAssignParts?: boolean;
+    },
+  ) {
+    return this.prisma.member.update({
+      where: { id },
+      data: {
+        ...(data.name !== undefined ? { name: data.name } : {}),
+        ...(data.phone !== undefined ? { phone: data.phone } : {}),
+        ...(data.role !== undefined ? { role: data.role } : {}),
+        ...(data.monthlyGoal !== undefined ? { monthlyGoal: Number(data.monthlyGoal) } : {}),
+        ...(data.yearlyGoal !== undefined ? { yearlyGoal: Number(data.yearlyGoal) } : {}),
+        ...(data.serviceGroup !== undefined ? { serviceGroup: data.serviceGroup } : {}),
+        ...(data.canUseTimer !== undefined ? { canUseTimer: data.canUseTimer } : {}),
+        ...(data.canViewAllHours !== undefined ? { canViewAllHours: data.canViewAllHours } : {}),
+        ...(data.canAssignParts !== undefined ? { canAssignParts: data.canAssignParts } : {}),
+      },
+    });
+  }
+
+  async deleteMember(id: string) {
+    const removed = await this.prisma.member.delete({
+      where: { id },
+    });
+    return { deleted: true, removedName: removed.name };
+  }
 }

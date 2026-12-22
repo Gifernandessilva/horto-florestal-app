@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, Param, Post, Put } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Param, Patch, Post, Put } from '@nestjs/common';
 import { AppService } from './app.service';
 
 @Controller()
@@ -88,5 +88,53 @@ export class AppController {
   @Delete('parts-history/:id')
   async deletePartHistory(@Param('id') id: string) {
     return this.appService.deletePartHistory(id);
+  }
+
+  @Get('members')
+  async getMembers() {
+    return this.appService.getMembers();
+  }
+
+  @Post('members')
+  async createMember(
+    @Body()
+    body: {
+      name: string;
+      phone: string;
+      pin?: string;
+      role?: string;
+      monthlyGoal?: number;
+      yearlyGoal?: number;
+      serviceGroup?: string;
+      canUseTimer?: boolean;
+      canViewAllHours?: boolean;
+      canAssignParts?: boolean;
+    },
+  ) {
+    return this.appService.createMember(body);
+  }
+
+  @Patch('members/:id')
+  async updateMember(
+    @Param('id') id: string,
+    @Body()
+    body: {
+      name?: string;
+      phone?: string;
+      role?: string;
+      monthlyGoal?: number;
+      yearlyGoal?: number;
+      serviceGroup?: string;
+      canUseTimer?: boolean;
+      canViewAllHours?: boolean;
+      canAssignParts?: boolean;
+    },
+  ) {
+    return this.appService.updateMember(id, body);
+  }
+
+  @Delete('members/:id')
+  async deleteMember(@Param('id') id: string) {
+    return this.appService.deleteMember(id);
   }
 }
